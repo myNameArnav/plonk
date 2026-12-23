@@ -1,0 +1,52 @@
+plugins { id 'com.android.application' }
+
+// The release key stays outside the repository. Without it, release builds are unsigned.
+def signing = { name -> providers.environmentVariable(name).orElse(providers.gradleProperty(name)).orNull }
+
+android {
+  namespace 'app.plonk.tv'
+  compileSdk 36
+  defaultConfig {
+    applicationId 'app.plonk.tv'
+    minSdk 26
+    targetSdk 35
+    versionCode 1
+    versionName '0.1.0'
+    ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }
+  }
+  signingConfigs {
+    if (signing('PLONK_KEYSTORE')) release {
+      storeFile file(signing('PLONK_KEYSTORE'))
+      storePassword signing('PLONK_KEYSTORE_PASSWORD')
+      keyAlias 'plonk'
+      keyPassword signing('PLONK_KEYSTORE_PASSWORD')
+    }
+  }
+  buildTypes {
+    release {
+      minifyEnabled true
+      shrinkResources true
+      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+      signingConfig signingConfigs.findByName('release')
+    }
+  }
+  buildFeatures { buildConfig true }
+  sourceSets.main.java.srcDirs += 'src/fcast/java'
+  compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+  lint { warningsAsErrors true; disable 'GradleDependency', 'AndroidGradlePluginVersion', 'NewerVersionAvailable', 'OldTargetApi',
+      // Suggestions about drawing speed that don't fit: a TV banner is this size, and these screens are simple.
+      // The build doesn't find the icon in the folder ObsoleteSdkInt suggests.
+      'ObsoleteSdkInt', 'VectorRaster', 'Overdraw', 'MergeRootFrame', 'UselessParent' }
+}
+
+dependencies {
+  def media3 = '1.11.2'
+  implementation "androidx.media3:media3-exoplayer:$media3"
+  implementation "androidx.media3:media3-exoplayer-hls:$media3"
+  implementation "androidx.media3:media3-exoplayer-dash:$media3"
+  implementation "androidx.media3:media3-ui:$media3"
+  implementation 'io.github.peerless2012:ass-kt:0.5.1'
+  implementation 'com.google.flatbuffers:flatbuffers-java:25.2.10'
+  implementation 'org.conscrypt:conscrypt-android:2.5.3'
+  testImplementation 'junit:junit:4.13.2'
+}

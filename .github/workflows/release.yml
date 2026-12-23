@@ -1,0 +1,35 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Check that the tag matches the version
+        run: grep -qF "versionName '${GITHUB_REF_NAME#v}'" app/build.gradle
+      - name: Build
+        env:
+          KEYSTORE: ${{ secrets.PLONK_KEYSTORE_BASE64 }}
+          PLONK_KEYSTORE_PASSWORD: ${{ secrets.PLONK_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE" || { echo "The signing key isn't set up. See docs/releasing.md"; exit 1; }
+          export PLONK_KEYSTORE="$RUNNER_TEMP/plonk.jks"
+          printf '%s' "$KEYSTORE" | base64 -d > "$PLONK_KEYSTORE"
+          ./gradlew --no-configuration-cache testDebugUnitTest lintDebug assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk plonk.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs plonk.apk
+          sha256sum plonk.apk > plonk.apk.sha256
+          rm "$PLONK_KEYSTORE"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" plonk.apk plonk.apk.sha256 --verify-tag --generate-notes

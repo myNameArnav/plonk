@@ -1,0 +1,6 @@
+<!-- The mark, large: a ball that has just landed. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="420dp" android:height="420dp" android:viewportWidth="420" android:viewportHeight="420">
+  <path android:fillColor="@color/brand" android:pathData="M210,0 a210,210 0 1 1 0,420 a210,210 0 1 1 0,-420 Z"/>
+  <path android:fillColor="@color/ground" android:strokeColor="@color/ground" android:strokeWidth="14" android:strokeLineJoin="round" android:pathData="M160,112 L276,186 L160,260 Z"/>
+  <path android:strokeColor="@color/ground" android:strokeWidth="20" android:strokeLineCap="round" android:pathData="M130,306 h160"/>
+</vector>
