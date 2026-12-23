@@ -1,10 +1,13 @@
 package app.plonk.tv.fcast;
 
+import FCast.V4.AudioMetadata;
 import FCast.V4.ErrorKind;
 import FCast.V4.MediaSource;
+import FCast.V4.Metadata;
 import FCast.V4.Queue;
 import FCast.V4.RequestHeader;
 import FCast.V4.Time;
+import FCast.V4.VideoMetadata;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
@@ -15,9 +18,13 @@ import java.util.Map;
 
 /** One thing to play. The start time is in milliseconds; volume and speed are null when not given. */
 public record Media(String container, String url, String title, String thumbnail, long startMs,
-    Float volume, Float speed, Map<String, String> headers) {
+    Float volume, Float speed, Map<String, String> headers, List<Chapter> chapters) {
 
   public static final int MAX_QUEUE = 256;
+  private static final int MAX_CHAPTERS = 500;
+
+  /** The length is 0 when not given, and the skip label is null when the sender doesn't suggest skipping it. */
+  public record Chapter(long startMs, long lengthMs, String title, String skipLabel) {}
 
   /** What a Load asks for: one item, or a queue. */
   public record Playlist(List<Media> items, int start, boolean queue, boolean autoplay) {}
@@ -54,7 +61,21 @@ public record Media(String container, String url, String title, String thumbnail
     }
     return new Media(m.container(), checkUrl(m.sourceUrl()), m.title(), m.thumbnailUrl(), millis(m.startTime()),
         m.hasVolume() ? Float.valueOf(clamp(m.volume(), 0, 1)) : null,
-        m.hasSpeed() ? Float.valueOf(clamp(m.speed(), MIN_SPEED, MAX_SPEED)) : null, headers);
+        m.hasSpeed() ? Float.valueOf(clamp(m.speed(), MIN_SPEED, MAX_SPEED)) : null, headers, chapters(m));
+  }
+
+  private static List<Chapter> chapters(FCast.V4.MediaItem m) throws Refused {
+    VideoMetadata video = m.metadataType() == Metadata.Video ? (VideoMetadata) m.metadata(new VideoMetadata()) : null;
+    AudioMetadata audio = m.metadataType() == Metadata.Audio ? (AudioMetadata) m.metadata(new AudioMetadata()) : null;
+    int n = video != null ? video.chaptersLength() : audio != null ? audio.chaptersLength() : 0;
+    List<Chapter> all = new ArrayList<>();
+    for (int i = 0; i < Math.min(n, MAX_CHAPTERS); i++) {
+      FCast.V4.Chapter c = video != null ? video.chapters(i) : audio.chapters(i);
+      if (c.title() == null) throw new Refused(ErrorKind.MalformedBody);
+      String skip = c.skipLabel();
+      all.add(new Chapter(millis(c.start()), millis(c.length()), c.title(), skip == null || skip.isBlank() ? null : skip));
+    }
+    return List.copyOf(all);
   }
 
   public static final float MIN_SPEED = 0.25f, MAX_SPEED = 4;

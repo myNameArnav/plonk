@@ -41,6 +41,9 @@
   <string name="error_format_named">This TV can’t play this kind of video (%1$s).</string>
   <string name="error_other">Something went wrong while playing it.</string>
   <string name="channel">Receiver</string>
+  <string name="skip_intro">Skip intro</string>
+  <string name="skip_recap">Skip recap</string>
+  <string name="skip_credits">Skip credits</string>
   <string name="paused">Paused</string>
   <string name="error_gone">It isn’t at its address any more.</string>
   <string name="unsupported">This TV can’t play it</string>
