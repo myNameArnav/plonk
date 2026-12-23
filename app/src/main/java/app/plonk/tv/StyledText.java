@@ -49,7 +49,7 @@ final class StyledText implements SubtitleParser.Factory, ExtractorsFactory {
   /** A line in the form libass takes it, with its times in milliseconds. */
   record Line(Script script, long start, long duration, String text) { }
 
-  /** Cues can only hold text, so they name their script by number. Its parser keeps it alive. */
+  /** Cues can only hold text, so they name their script by number. {@link #kept} keeps it alive. */
   private static final Map<Integer, WeakReference<Script>> scripts = new ConcurrentHashMap<>();
   private static final AtomicInteger last = new AtomicInteger();
   private static final char MARK = '\u0001';
@@ -57,6 +57,11 @@ final class StyledText implements SubtitleParser.Factory, ExtractorsFactory {
 
   private final SubtitleParser.Factory others = new DefaultSubtitleParserFactory();
   private final DefaultExtractorsFactory extractors = new DefaultExtractorsFactory();
+  /**
+   * This file's scripts, for as long as the player has the file. Something has to use this list: the
+   * release build drops fields that are only written, and the scripts would be gone soon after.
+   */
+  private final List<Script> kept = new CopyOnWriteArrayList<>();
   private long sampleTimeUs;
 
   /** The styled line in a cue, or null for any other cue. */
@@ -68,7 +73,8 @@ final class StyledText implements SubtitleParser.Factory, ExtractorsFactory {
     return new Line(s, Long.parseLong(p[1]), Long.parseLong(p[2]), p[3]);
   }
 
-  private static int register(Script s) {
+  private int register(Script s) {
+    kept.add(s);
     scripts.values().removeIf(r -> r.get() == null);
     int id = last.incrementAndGet();
     scripts.put(id, new WeakReference<>(s));
@@ -94,13 +100,9 @@ final class StyledText implements SubtitleParser.Factory, ExtractorsFactory {
 
   /** Lines from a Matroska video, one at a time. */
   private final class TrackParser implements SubtitleParser {
-    final Script script;
     final int id;
 
-    TrackParser(Format f, List<Font> fonts) {
-      script = new Script(header(f.initializationData.get(1)), fonts);
-      id = register(script);
-    }
+    TrackParser(Format f, List<Font> fonts) { id = register(new Script(header(f.initializationData.get(1)), fonts)); }
 
     @Override public void parse(byte[] data, int offset, int length, OutputOptions o, Consumer<CuesWithTiming> out) {
       // Media3 writes these as "Dialogue: <zero>,<duration>,<the line as it is in the file>".
@@ -116,7 +118,6 @@ final class StyledText implements SubtitleParser.Factory, ExtractorsFactory {
   /** A subtitle file, all at once. */
   private final class FileParser implements SubtitleParser {
     final Format format;
-    Script script;
 
     FileParser(Format f) { format = f; }
 
@@ -127,8 +128,7 @@ final class StyledText implements SubtitleParser.Factory, ExtractorsFactory {
         return;
       }
       if (lines.isEmpty()) return;
-      script = lines.get(0).script;
-      int id = register(script);
+      int id = register(lines.get(0).script);
       for (Line l : lines) out.accept(new CuesWithTiming(List.of(cue(id, l.start, l.duration, l.text)), l.start * 1000, l.duration * 1000));
     }
 
