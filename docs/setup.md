@@ -15,7 +15,7 @@ Without it, videos only play while Plonk is open.
 | Key | Does |
 |---|---|
 | OK, Play/Pause | Pause or play |
-| Left, Right | Back or forward 10 seconds. Hold to go faster |
+| Left, Right | Back or forward 10 seconds. Hold to go faster. Up to 30 seconds back also shows subtitles for that part |
 | Up, Down | Show the controls, then move to audio and subtitles |
 | Next, Previous | Move through a queue, or through chapters |
 | Back | Hide the controls, then close the video |

@@ -2,6 +2,7 @@ package app.plonk.tv;
 
 import static org.junit.Assert.*;
 
+import java.util.List;
 import org.junit.Test;
 
 public class TrackNamesTest {
@@ -32,5 +33,19 @@ public class TrackNamesTest {
     assertEquals("", TrackNames.label("Some.Film.2020.1080p.BluRay-GROUP"));
     assertEquals("", TrackNames.label(null));
     assertEquals("film.srt", TrackNames.label(" film.srt "));
+  }
+
+  @Test public void findsWhatIsBeingSaid() {
+    TrackNames.Text signs = new TrackNames.Text("en", true), english = new TrackNames.Text("en-US", false), french = new TrackNames.Text("fr", false), unknown = new TrackNames.Text(null, false);
+    assertEquals(1, TrackNames.transcript(List.of(signs, english, french), "en", "fr"));
+    assertEquals(2, TrackNames.transcript(List.of(signs, english, french), "ja", "fr"));
+    assertEquals(1, TrackNames.transcript(List.of(french, unknown), "en", "en"));
+    assertEquals(-1, TrackNames.transcript(List.of(signs, french), "en", "en"));
+  }
+
+  @Test public void goesBackFurtherAfterALongerBreak() {
+    assertEquals(0, Playback.rewind(59_000));
+    assertEquals(5000, Playback.rewind(60_000));
+    assertEquals(10_000, Playback.rewind(3_600_000));
   }
 }
