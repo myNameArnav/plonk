@@ -245,7 +245,7 @@ public final class Receiver {
       case Message.QueueInsert: {
         QueueInsert m = as(p, new QueueInsert());
         if (m.item() == null) throw new Refused(ErrorKind.MalformedBody);
-        Media item = Media.read(m.item().mediaItem());
+        Media item = Media.read(m.item());
         int at = position(m.positionType(), m.position(new QueueIndex()));
         return () -> request(c, number, () -> relay(c, Messages.queueInserted(item, player.queueInsert(item, at))));
       }

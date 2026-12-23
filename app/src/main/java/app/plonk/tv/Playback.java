@@ -73,7 +73,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   private final ReceiverService service;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Runnable tick = this::tick, hidden = this::hidden;
-  private final Runnable unanswered = this::stop, sleep = this::sleep;
+  private final Runnable unanswered = this::stop, sleep = this::sleep, enough = this::enough;
   private final Attention attention = new Attention();
   private final List<Media> items = new ArrayList<>();
   /** For subtitles that don't match the sound. It belongs to one file, so the next one starts without it. */
@@ -109,6 +109,8 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   /** The film's position when subtitles that were turned on for a moment go off again, or -1. */
   private long peekUntil = -1;
   private TrackSelectionParameters beforePeek;
+  /** How much longer this item plays before the queue moves on, or -1 to play it to its end; and since when that has been running down. */
+  private long left = -1, leftSince;
   private long pausedAt, pausedPosition;
   /** The id of an added subtitle that should be turned on once it is there. */
   private String wanted;
@@ -146,6 +148,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     exo.setTrackSelectionParameters(TrackSelectionParameters.DEFAULT);
     exo.setMediaItems(list, p.start(), items.get(p.start()).startMs());
     apply(items.get(p.start()), true);
+    limit(items.get(p.start()));
     exo.prepare();
     exo.play();
     service.show(PlayerActivity.class);
@@ -185,6 +188,53 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   private void apply(Media m, boolean fresh) {
     if (m.volume() != null) setVolume(m.volume());
     if (m.speed() != null || fresh) setSpeed(m.speed() == null ? 1 : m.speed());
+  }
+
+  /** Starts counting down how long the sender wants this item to play. */
+  private void limit(Media m) {
+    main.removeCallbacks(enough);
+    left = queue && autoplay && m.playMs() > 0 ? m.playMs() : -1;
+    leftSince = 0;
+    countDown(exo.isPlaying());
+  }
+
+  /** Only time spent playing counts. */
+  private void countDown(boolean playing) {
+    if (left < 0 || playing == leftSince > 0) return;
+    if (playing) {
+      leftSince = SystemClock.elapsedRealtime();
+      main.postDelayed(enough, left);
+    } else {
+      left = left();
+      leftSince = 0;
+      main.removeCallbacks(enough);
+    }
+  }
+
+  private long left() { return leftSince == 0 ? left : Math.max(0, left - (SystemClock.elapsedRealtime() - leftSince)); }
+
+  /** Whether the sender wants less than all of it. The file's own length says nothing, and would cut it short after going back. */
+  private boolean limited() { return left >= 0 && (exo.getDuration() == C.TIME_UNSET || current().playMs() + 1000 < exo.getDuration()); }
+
+  private void enough() {
+    if (exo == null || failure != null || !limited()) return;
+    left = -1;
+    int next = exo.getCurrentMediaItemIndex() + 1;
+    if (sleepAtEnd) {
+      stop();
+    } else if (next < items.size()) {
+      exo.seekTo(next, items.get(next).startMs());
+      movedOn();
+    }
+  }
+
+  /** How long this item plays in all, or C.TIME_UNSET. */
+  long length() { return limited() ? current().playMs() : exo.getDuration(); }
+
+  /** How long until it is over, at the current speed. Needs a known {@link #length}. */
+  long remaining() {
+    long end = exo.getDuration(), natural = end == C.TIME_UNSET ? Long.MAX_VALUE : (long) ((end - position()) / exo.getPlaybackParameters().speed);
+    return limited() ? Math.min(natural, left()) : natural;
   }
 
   private ExoPlayer loaded() throws Refused {
@@ -353,6 +403,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     requireQueue();
     int index = existing(at);
     failure = null;
+    limit(items.get(index));
     exo.seekTo(index, items.get(index).startMs());
     exo.prepare();
     exo.play();
@@ -392,6 +443,8 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     // Lets a sender save where the film was left.
     progress(true);
     main.removeCallbacks(tick);
+    main.removeCallbacks(enough);
+    left = -1;
     // An app may send episodes one by one, so this lasts until playback ends.
     picture = AspectRatioFrameLayout.RESIZE_MODE_FIT;
     ExoPlayer old = exo;
@@ -576,6 +629,8 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     }
   }
 
+  @Override public void onIsPlayingChanged(boolean playing) { countDown(playing); }
+
   @Override public void onMediaItemTransition(MediaItem item, int reason) {
     if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED || item == null || !queue) return;
     int index = exo.getCurrentMediaItemIndex();
@@ -585,8 +640,14 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     timing.set(0);
     endPeek();
     apply(m, false);
+    limit(m);
     if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return;
     if (m.startMs() > 0) exo.seekTo(m.startMs());
+    movedOn();
+  }
+
+  /** The queue went to the next item by itself. */
+  private void movedOn() {
     // Music may well play all day.
     if (attention.movedOn(SystemClock.elapsedRealtime()) && !choices(MediaTrackType.Video).isEmpty()) main.post(() -> ask(Question.STILL_WATCHING));
   }

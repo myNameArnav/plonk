@@ -143,7 +143,11 @@ final class Connection {
     }
   }
 
-  void send(byte[] flatbuf) { enqueue(frame(FLATBUF, flatbuf)); }
+  void send(byte[] flatbuf) {
+    // The other side has to hang up on anything larger.
+    if (flatbuf.length < MAX_PACKET) enqueue(frame(FLATBUF, flatbuf));
+    else receiver.log("left out a message of " + flatbuf.length + " bytes");
+  }
 
   void error(int kind, long number) { send(Messages.error(kind, number)); }
 

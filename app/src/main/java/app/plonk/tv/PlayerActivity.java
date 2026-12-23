@@ -277,8 +277,11 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     Media m = playback.current();
     CharSequence title = m.title() != null && !m.title().isEmpty() ? m.title() : d.title;
     text(R.id.song_title, title == null ? "" : title.toString());
-    text(R.id.song_artist, TrackNames.join(d.artist == null ? null : d.artist.toString(), d.albumTitle == null ? null : d.albumTitle.toString()));
+    text(R.id.song_artist, TrackNames.join(given(m.audio() == null ? null : m.audio().artist(), d.artist), given(m.audio() == null ? null : m.audio().album(), d.albumTitle)));
   }
+
+  /** What the sender says goes before what is in the file. */
+  private static String given(String sent, CharSequence inside) { return sent != null && !sent.isBlank() ? sent : inside == null ? null : inside.toString(); }
 
   private void artwork() {
     Media m = playback.current();
@@ -453,14 +456,13 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private void next() {
     if (shown == null) return;
     Media m = playback.next(), current = playback.current();
-    long duration = shown.getDuration(), position = playback.position();
     boolean show = false;
-    if (m != null && current != nextClosed && duration >= NEXT_MIN_MS && !music() && target < 0 && playback.failure == null && playback.question == null && !panelShown() && !menu.isOpen() && !timingOpen()) {
+    if (m != null && current != nextClosed && playback.length() >= NEXT_MIN_MS && !music() && target < 0 && playback.failure == null && playback.question == null && !panelShown() && !menu.isOpen() && !timingOpen()) {
       long credits = Chapter.closing(playback.chapters());
-      show = position >= (credits > duration / 2 ? Math.min(credits, duration - NEXT_MS) : duration - NEXT_MS);
+      show = playback.remaining() <= NEXT_MS || credits > shown.getDuration() / 2 && playback.position() >= credits;
     }
     if (show) {
-      long seconds = (long) Math.ceil((duration - position) / 1000.0 / shown.getPlaybackParameters().speed);
+      long seconds = (long) Math.ceil(playback.remaining() / 1000.0);
       text(R.id.next_time, getString(R.string.next_in, time(seconds * 1000)));
       if (m != nextUp) fillNext(m);
     }

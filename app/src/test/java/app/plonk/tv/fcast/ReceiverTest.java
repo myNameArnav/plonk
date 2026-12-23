@@ -8,8 +8,12 @@ import java.io.File;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -258,6 +262,56 @@ public class ReceiverTest {
       onMain(() -> receiver.failed(ErrorKind.UnsupportedFormat));
       assertEquals("the one that loaded it learns which message failed", 2, a.nextError().packetNum());
       assertFalse(b.nextError().hasPacketNum());
+    }
+  }
+
+  @Test public void passesOnEverythingButTheHeaders() throws Exception {
+    Media.Entry inner = new Media.Entry("season", 2L);
+    Media film = new Media("video/mp4", URL, "One", "http://example.com/1.jpg", 4000, 60_000, 0.5f, 1.25f, Map.of("Cookie", "secret"), null,
+        List.of(new Media.Chapter(5000, 90_000, "Opening", "Skip song"), new Media.Chapter(95_000, 0, "Rest", null)),
+        List.of(new Media.Entry("year", 1999L), new Media.Entry("score", 7.5), new Media.Entry("tags", Arrays.asList("a", inner, null, List.of())), new Media.Entry("in", inner)));
+    Media song = new Media("audio/flac", URL, null, null, 0, 0, null, null, Map.of(), new Media.Audio("Someone", null), List.of(), List.of());
+    Media.Playlist sent = new Media.Playlist(List.of(film, song), 1, true, true);
+    Media bare = new Media(film.container(), film.url(), film.title(), film.thumbnail(), film.startMs(), film.playMs(), film.volume(), film.speed(), Map.of(), null, film.chapters(), film.extra());
+    try (TestSender a = allowed("A"); TestSender b = allowed("B")) {
+      a.send(Messages.load(sent));
+      assertEquals("load", call());
+      assertEquals(new Media.Playlist(List.of(bare, song), 1, true, true), loads.get(0));
+      assertEquals(loads.get(0), Media.read(TestSender.as(b.next(Message.Load), new Load())));
+    }
+  }
+
+  @Test public void keepsALongQueueWithinOnePacket() throws Exception {
+    List<Media.Chapter> chapters = Collections.nCopies(100, new Media.Chapter(0, 0, "A chapter with quite a long name", null));
+    Media m = new Media("video/mp4", URL, "Title", null, 0, 0, null, null, Map.of(), null, chapters, List.of());
+    byte[] all = Messages.load(new Media.Playlist(Collections.nCopies(256, m), 0, true, true));
+    assertTrue(all.length < Connection.MAX_PACKET);
+    Media.Playlist read = Media.read(TestSender.as(Packet.getRootAsPacket(ByteBuffer.wrap(all)), new Load()));
+    assertEquals(256, read.items().size());
+    assertEquals("Title", read.items().get(255).title());
+  }
+
+  @Test public void refusesASmallMessageThatUnpacksToAHugeOne() throws Exception {
+    try (TestSender s = allowed("Phone")) {
+      s.send(Message.Load, b -> {
+        int container = b.createString("video/mp4"), url = b.createString(URL), title = b.createString("x".repeat(100_000));
+        MediaItem.startMediaItem(b);
+        MediaItem.addContainer(b, container);
+        MediaItem.addSourceUrl(b, url);
+        MediaItem.addTitle(b, title);
+        int item = MediaItem.endMediaItem(b);
+        QueueItem.startQueueItem(b);
+        QueueItem.addMediaItem(b, item);
+        int one = QueueItem.endQueueItem(b);
+        int[] items = new int[256];
+        Arrays.fill(items, one);
+        int vector = Queue.createItemsVector(b, items);
+        Queue.startQueue(b);
+        Queue.addItems(b, vector);
+        return Load.createLoad(b, MediaSource.Queue, Queue.endQueue(b));
+      });
+      assertEquals(ErrorKind.MalformedBody, s.nextError().kind());
+      assertTrue(calls.isEmpty());
     }
   }
 
