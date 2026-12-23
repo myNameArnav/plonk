@@ -43,6 +43,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.IntConsumer;
+import java.util.stream.Collectors;
 
 /** The player. It exists only while there is something to play, so an idle TV keeps its memory. */
 @OptIn(markerClass = UnstableApi.class)
@@ -237,7 +238,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     if (all.stream().anyMatch(Choice::selected)) return;
     String spoken = null;
     for (Choice c : choices(MediaTrackType.Audio)) if (c.selected) spoken = c.format.language;
-    int best = TrackNames.transcript(all.stream().map(c -> TrackNames.text(c.format)).toList(), spoken, Locale.getDefault().getLanguage());
+    int best = TrackNames.transcript(all.stream().map(c -> TrackNames.text(c.format)).collect(Collectors.toList()), spoken, Locale.getDefault().getLanguage());
     if (best < 0) return;
     peekUntil = until;
     beforePeek = exo.getTrackSelectionParameters();
