@@ -26,7 +26,6 @@ import androidx.media3.common.util.Util;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
-import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlaybackException;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider;
@@ -68,6 +67,8 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Runnable tick = this::tick, hidden = this::hidden;
   private final List<Media> items = new ArrayList<>();
+  /** For subtitles that don't match the sound. It belongs to one file, so the next one starts without it. */
+  final ShiftedText timing;
   Receiver receiver;
   ExoPlayer exo;
   Failure failure;
@@ -94,7 +95,11 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   /** The id of an added subtitle that should be turned on once it is there. */
   private String wanted;
 
-  Playback(ReceiverService service) { this.service = service; }
+  Playback(ReceiverService service) {
+    this.service = service;
+    timing = new ShiftedText(service);
+    timing.setEnableDecoderFallback(true);
+  }
 
   // Requests from senders
 
@@ -108,6 +113,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     wanted = null;
     subtitleFailed = false;
     settled = false;
+    timing.set(0);
     atEnd = false;
     playedAt = 0;
     loadedAt = SystemClock.elapsedRealtime();
@@ -127,7 +133,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     // Media3 would buffer up to 130 MB, more than a TV's heap may hold.
     int heap = service.getSystemService(ActivityManager.class).getMemoryClass() * 1024 * 1024;
     exo = new ExoPlayer.Builder(service)
-        .setRenderersFactory(new DefaultRenderersFactory(service).setEnableDecoderFallback(true))
+        .setRenderersFactory(timing)
         .setMediaSourceFactory(new Sources())
         .setLoadControl(new DefaultLoadControl.Builder().setTargetBufferBytes(Math.min(heap / 3, DefaultLoadControl.DEFAULT_VIDEO_BUFFER_SIZE)).build())
         .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -441,6 +447,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     Media m = items.get(index);
     receiver.broadcast(Messages.queueSelected(index));
     playedAt = 0;
+    timing.set(0);
     apply(m, false);
     if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && m.startMs() > 0) exo.seekTo(m.startMs());
   }

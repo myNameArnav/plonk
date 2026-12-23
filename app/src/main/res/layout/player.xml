@@ -55,6 +55,14 @@
     </ScrollView>
   </LinearLayout>
 
+  <!-- At the top, so the subtitles stay in view. -->
+  <LinearLayout android:id="@+id/timing" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal|top" android:layout_marginTop="36dp" android:gravity="center_horizontal" android:orientation="vertical"
+      android:background="@drawable/card" android:paddingStart="36dp" android:paddingEnd="36dp" android:paddingTop="20dp" android:paddingBottom="22dp" android:visibility="gone">
+    <TextView style="@style/Body" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/timing_title" android:textColor="@color/brand"/>
+    <TextView android:id="@+id/timing_value" style="@style/Title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:minWidth="220dp" android:gravity="center" android:textSize="32sp" android:fontFeatureSettings="tnum"/>
+    <TextView style="@style/Body" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/timing_help"/>
+  </LinearLayout>
+
   <LinearLayout android:id="@+id/error" android:clipChildren="false" android:clipToPadding="false" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:background="@color/ground"
       android:paddingStart="88dp" android:paddingEnd="88dp" android:visibility="gone">
     <TextView android:id="@+id/error_media" style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/brand" android:textSize="20sp" android:maxLines="1" android:ellipsize="end"/>

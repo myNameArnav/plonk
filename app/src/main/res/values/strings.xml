@@ -56,6 +56,12 @@
   <string name="zoom_help">No black bars, but cuts off the edges</string>
   <string name="stretch">Stretch</string>
   <string name="stretch_help">No black bars, but changes the shape</string>
+  <string name="timing">Timing</string>
+  <string name="timing_title">Subtitle timing</string>
+  <string name="timing_help">Left shows them earlier, right shows them later</string>
+  <string name="on_time">On time</string>
+  <string name="earlier">%1$s s earlier</string>
+  <string name="later">%1$s s later</string>
   <string name="paused">Paused</string>
   <string name="error_gone">It isn’t at its address any more.</string>
   <string name="unsupported">This TV can’t play it</string>

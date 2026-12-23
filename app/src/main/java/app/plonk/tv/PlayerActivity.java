@@ -41,7 +41,7 @@ import java.util.Objects;
 /** The video, and the controls for the TV's remote. */
 @OptIn(markerClass = UnstableApi.class)
 public class PlayerActivity extends Activity implements Playback.Screen, Player.Listener {
-  private static final long HIDE_MS = 4000, SEEK_MS = 400, OFFER_MS = 10_000;
+  private static final long HIDE_MS = 4000, SEEK_MS = 400, OFFER_MS = 10_000, MAX_TIMING_MS = 30_000;
   private static final float[] SPEEDS = {0.75f, 1, 1.25f, 1.5f, 1.75f, 2};
 
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -53,7 +53,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private StyledView styled;
   private Timeline timeline;
   private Menu menu;
-  private View panel, header, error, cover, buffering;
+  private View timing, panel, header, error, cover, buffering;
   private ImageView flash;
   private TextView audio, subtitle, more, skip, offer;
   private View menuFrom;
@@ -76,6 +76,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     timeline = findViewById(R.id.timeline);
     panel = findViewById(R.id.panel);
     menu = new Menu(this, this::menuClosed);
+    timing = findViewById(R.id.timing);
     error = findViewById(R.id.error);
     header = findViewById(R.id.header);
     cover = findViewById(R.id.cover);
@@ -86,7 +87,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     subtitle = findViewById(R.id.subtitle);
     CaptioningManager captions = getSystemService(CaptioningManager.class);
     float size = captions.isEnabled() ? captions.getFontScale() : 1;
-    styled.setUp(() -> shown == null ? 0 : shown.getCurrentPosition(), size);
+    styled.setUp(() -> shown == null ? 0 : shown.getCurrentPosition() - playback.timing.get(), size);
     // Measured against the whole screen, or the text would shrink whenever the panel pushes it up.
     subtitles.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * size, true);
     if (captions.isEnabled()) {
@@ -127,6 +128,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     shown = playback.exo;
     shown.addListener(this);
     menu.hide();
+    timing.setVisibility(View.GONE);
     playback.show(this, surface);
     artwork();
     onVideoSizeChanged(shown.getVideoSize());
@@ -205,6 +207,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     cover.setAlpha(1);
     cover.setVisibility(View.VISIBLE);
     target = -1;
+    timing.setVisibility(View.GONE);
     artwork();
     showPanel();
   }
@@ -306,6 +309,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     error.setVisibility(f == null ? View.GONE : View.VISIBLE);
     if (f == null) return;
     menu.hide();
+    timing.setVisibility(View.GONE);
     hidePanel();
     String format = f.format() == null ? "" : TrackNames.codec(f.format());
     // Trying again can't help when the TV has no decoder for it.
@@ -324,7 +328,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   // The panel
 
   private void showPanel() {
-    if (menu.isOpen()) return;
+    if (menu.isOpen() || timingOpen()) return;
     if (panel.getVisibility() != View.VISIBLE) {
       panel.setVisibility(View.VISIBLE);
       panel.setAlpha(0);
@@ -410,7 +414,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       skip.setVisibility(c == null ? View.GONE : View.VISIBLE);
       focusOrder();
     }
-    boolean show = c != null && now - skippableAt < OFFER_MS && !panelShown() && !menu.isOpen();
+    boolean show = c != null && now - skippableAt < OFFER_MS && !panelShown() && !menu.isOpen() && !timingOpen();
     if (show == (offer.getVisibility() == View.VISIBLE)) return;
     offer.setVisibility(show ? View.VISIBLE : View.GONE);
     if (show) offer.requestFocus();
@@ -451,6 +455,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (tracks.isEmpty()) return;
     boolean text = type == MediaTrackType.Subtitle;
     menu.start(getString(text ? R.string.subtitles : R.string.audio), null);
+    if (text && tracks.stream().anyMatch(c -> c.selected() && c.supported())) menu.addLink(getString(R.string.timing), timingName(), false, this::openTiming);
     if (text) menu.add(getString(R.string.off), "", tracks.stream().noneMatch(c -> c.selected() && c.supported()), () -> playback.turnOff(type));
     for (int i = 0; i < tracks.size(); i++) {
       Playback.Choice c = tracks.get(i);
@@ -474,6 +479,36 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     else timeline.requestFocus();
     showPanel();
   }
+
+  // Subtitle timing
+
+  private void openTiming() {
+    menu.hide();
+    hidePanel();
+    text(R.id.timing_value, timingName());
+    timing.setVisibility(View.VISIBLE);
+    // Subtitles only move along with the film.
+    playback.exo.play();
+  }
+
+  private void closeTiming() {
+    timing.setVisibility(View.GONE);
+    subtitle.requestFocus();
+    showPanel();
+  }
+
+  private void moveTiming(int direction, int repeats) {
+    long by = repeats < 10 ? 100 : 500;
+    playback.timing.set(Math.max(-MAX_TIMING_MS, Math.min(MAX_TIMING_MS, playback.timing.get() + direction * by)));
+    text(R.id.timing_value, timingName());
+  }
+
+  private String timingName() {
+    long ms = playback.timing.get();
+    return ms == 0 ? getString(R.string.on_time) : getString(ms > 0 ? R.string.later : R.string.earlier, new DecimalFormat("0.0").format(Math.abs(ms) / 1000f));
+  }
+
+  private boolean timingOpen() { return timing.getVisibility() == View.VISIBLE; }
 
   // Everything else there is to choose
 
@@ -543,6 +578,12 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     }
     boolean center = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_NUMPAD_ENTER;
     boolean left = key == KeyEvent.KEYCODE_DPAD_LEFT, right = key == KeyEvent.KEYCODE_DPAD_RIGHT;
+    if (timingOpen()) {
+      if (down && (left || right)) moveTiming(right ? 1 : -1, e.getRepeatCount());
+      else if (first && center) closeTiming();
+      boolean arrow = left || right || key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN;
+      return arrow || center || super.dispatchKeyEvent(e);
+    }
     if (!panelShown() || timeline.isFocused()) {
       if (center) {
         if (first && !panelShown() && offer.getVisibility() == View.VISIBLE) skipChapter();
@@ -561,7 +602,8 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
 
   @SuppressWarnings("deprecation")
   @Override public void onBackPressed() {
-    if (menu.isOpen()) menu.back();
+    if (timingOpen()) closeTiming();
+    else if (menu.isOpen()) menu.back();
     else if (panelShown() && shown != null && shown.isPlaying() && !playback.choices(MediaTrackType.Video).isEmpty()) hidePanel();
     else if (playback != null) playback.stop();
     else super.onBackPressed();
