@@ -42,6 +42,11 @@ public class ApprovalActivity extends Activity {
     ReceiverService.onChange = null;
   }
 
+  @Override protected void onStop() {
+    super.onStop();
+    ReceiverService.tidySoon();
+  }
+
   private void update() {
     ReceiverService service = ReceiverService.running;
     if (service == null || service.asking.isEmpty()) {

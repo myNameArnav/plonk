@@ -156,6 +156,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (shown != null) shown.removeListener(this);
     shown = null;
     if (playback != null) playback.hide(this, surface);
+    ReceiverService.tidySoon();
   }
 
   @Override public void close() {

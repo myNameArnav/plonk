@@ -35,7 +35,7 @@ import org.conscrypt.Conscrypt;
 /** Keeps the receiver running, whatever is on screen. */
 public class ReceiverService extends Service implements Receiver.Approval {
   static final String TAG = "Plonk";
-  private static final long ASK_MS = 60_000, PORT_RETRY_MS = 10_000;
+  private static final long ASK_MS = 60_000, PORT_RETRY_MS = 10_000, TIDY_MS = 10_000;
 
   enum Status { STARTING, READY, OFFLINE, PORT_TAKEN, FAILED }
 
@@ -47,6 +47,7 @@ public class ReceiverService extends Service implements Receiver.Approval {
   Access access;
   Playback playback;
   private final Handler main = new Handler(Looper.getMainLooper());
+  private final Runnable tidy = this::tidy;
   private Status status = Status.STARTING;
   private Receiver receiver;
   private Discovery discovery;
@@ -181,6 +182,16 @@ public class ReceiverService extends Service implements Receiver.Approval {
     receiver.forget(s);
     changed();
   }
+
+  /** A screen went away. */
+  static void tidySoon() {
+    if (running == null) return;
+    running.main.removeCallbacks(running.tidy);
+    running.main.postDelayed(running.tidy, TIDY_MS);
+  }
+
+  /** Android frees memory when an app needs more. One that now only waits never does, and would keep what its last film used for days. */
+  private void tidy() { if (playback.exo == null) Runtime.getRuntime().gc(); }
 
   /** Opens a screen from the background, waking the TV if it sleeps. */
   // The deprecated wake lock is the only thing that wakes the TV from a service.

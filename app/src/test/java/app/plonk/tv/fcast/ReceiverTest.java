@@ -375,6 +375,15 @@ public class ReceiverTest {
     }
   }
 
+  @Test public void checksAgainAfterEveryoneLeft() throws Exception {
+    try (TestSender first = allowed("Phone")) { first.load(URL); }
+    Thread.sleep(500);
+    try (TestSender later = connect("Phone")) {
+      for (Integer op; (op = later.opcodes.poll(8, TimeUnit.SECONDS)) != null; ) if (op == Connection.PING) return;
+      fail("no ping");
+    }
+  }
+
   @Test public void limitsConnections() throws Exception {
     List<Socket> open = new ArrayList<>();
     try {

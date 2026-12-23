@@ -37,6 +37,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -85,6 +86,7 @@ public final class Receiver {
   private final Set<Connection> connections = ConcurrentHashMap.newKeySet();
   private final Map<Sender, Held> held = new LinkedHashMap<>();
   private final ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
+  private ScheduledFuture<?> checks;
   private volatile ServerSocket server;
   private Connection loadedBy;
   private long loadNumber;
@@ -113,16 +115,21 @@ public final class Receiver {
     }
     server = s;
     new Thread(this::accept, "fcast-accept").start();
-    ticker.scheduleWithFixedDelay(() -> {
+  }
+
+  /** Starts checking on senders with the first one and stops after the last, so that waiting for one costs nothing. */
+  private synchronized void opened(Connection c) {
+    connections.add(c);
+    if (checks == null && !ticker.isShutdown()) checks = ticker.scheduleWithFixedDelay(() -> {
       long now = System.nanoTime();
-      for (Connection c : connections) c.check(now);
+      for (Connection o : connections) o.check(now);
     }, 1, 1, TimeUnit.SECONDS);
   }
 
   public int port() { return server.getLocalPort(); }
 
   public void stop() {
-    ticker.shutdownNow();
+    synchronized (this) { ticker.shutdownNow(); }
     try { if (server != null) server.close(); } catch (IOException ignored) { }
     for (Connection c : connections) c.close();
   }
@@ -138,7 +145,7 @@ public final class Receiver {
           socket.close();
           continue;
         }
-        connections.add(c);
+        opened(c);
         c.start();
       } catch (IOException e) {
         if (server.isClosed()) return;
@@ -157,7 +164,12 @@ public final class Receiver {
 
   void log(String message) { log.accept(message); }
 
-  void closed(Connection c) { connections.remove(c); }
+  synchronized void closed(Connection c) {
+    connections.remove(c);
+    if (!connections.isEmpty() || checks == null) return;
+    checks.cancel(false);
+    checks = null;
+  }
 
   /** Reads one message and carries it out on the main executor. Waits for that, so a sender can't flood it. */
   void received(Connection c, long number, ByteBuffer body) {
