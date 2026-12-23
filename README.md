@@ -41,8 +41,10 @@ Needs Java 21 and the Android SDK.
 
 [Making a release](docs/releasing.md)
 
+## AI disclosure
+
+Plonk's code, tests and documentation were written almost entirely by AI coding agents (Claude), directed by its maintainer. It is tested on a real TV, but nobody has independently reviewed its security.
+
 ## Licence
 
 MIT. The FCast message definitions in `app/src/fcast` are © FUTO, also [MIT](app/src/fcast/LICENSE). The APK includes [other open-source libraries](THIRD-PARTY.md). Plonk is independent and not affiliated with FUTO.
-
-Built almost entirely with AI coding agents.
