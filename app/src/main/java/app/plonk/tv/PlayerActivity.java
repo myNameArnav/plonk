@@ -44,6 +44,9 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private static final long HIDE_MS = 4000, SEEK_MS = 400, OFFER_MS = 10_000, MAX_TIMING_MS = 30_000;
   /** Going back this far is to hear something again. */
   private static final long MAX_AGAIN_MS = 30_000;
+  /** How long before the end the next in the queue is shown, and the shortest video it is done for. */
+  private static final long NEXT_MS = 20_000, NEXT_MIN_MS = 120_000;
+  private static final int[] SLEEP_MINUTES = {15, 30, 45, 60, 90, 120};
   private static final float[] SPEEDS = {0.75f, 1, 1.25f, 1.5f, 1.75f, 2};
 
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -55,13 +58,15 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private StyledView styled;
   private Timeline timeline;
   private Menu menu;
-  private View timing, panel, header, error, cover, buffering;
+  private View next, question, timing, panel, header, error, cover, buffering;
   private ImageView flash;
   private TextView audio, subtitle, more, skip, offer;
   private View menuFrom;
   /** Where the arrow keys have got to, or -1. */
   private long target = -1;
   private int lastState = -1;
+  /** The next in the queue, once its card is made, and the one playing when someone closed that card. */
+  private Media nextUp, nextClosed;
   /** The part that can be skipped now, and since when. */
   private Chapter skippable;
   private long skippableAt;
@@ -79,6 +84,11 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     panel = findViewById(R.id.panel);
     menu = new Menu(this, this::menuClosed);
     timing = findViewById(R.id.timing);
+    next = findViewById(R.id.next);
+    findViewById(R.id.next_art).setClipToOutline(true);
+    question = findViewById(R.id.question);
+    findViewById(R.id.keep).setOnClickListener(v -> playback.play());
+    findViewById(R.id.end).setOnClickListener(v -> playback.stop());
     error = findViewById(R.id.error);
     header = findViewById(R.id.header);
     cover = findViewById(R.id.cover);
@@ -236,6 +246,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     focusOrder();
     notice();
     showError(playback.failure);
+    showQuestion(playback.question);
     if (state != lastState) {
       if (!moving && playback.failure == null) showPanel();
       else if (panelShown()) hideSoon();
@@ -327,10 +338,23 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (!was) findViewById(hopeless ? R.id.close : R.id.retry).requestFocus();
   }
 
+  private void showQuestion(Playback.Question q) {
+    boolean was = question.getVisibility() == View.VISIBLE;
+    question.setVisibility(q == null ? View.GONE : View.VISIBLE);
+    if (q == null || was) return;
+    boolean sleep = q == Playback.Question.SLEEP;
+    text(R.id.question_title, getString(sleep ? R.string.sleep_title : R.string.watching_title));
+    text(R.id.question_help, getString(sleep ? R.string.sleep_help : R.string.watching_help));
+    menu.hide();
+    timing.setVisibility(View.GONE);
+    hidePanel();
+    findViewById(R.id.keep).requestFocus();
+  }
+
   // The panel
 
   private void showPanel() {
-    if (menu.isOpen() || timingOpen()) return;
+    if (menu.isOpen() || timingOpen() || playback.question != null) return;
     if (panel.getVisibility() != View.VISIBLE) {
       panel.setVisibility(View.VISIBLE);
       panel.setAlpha(0);
@@ -367,6 +391,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     main.removeCallbacks(clock);
     if (panelShown()) times();
     offer();
+    next();
     playback.checkPeek();
     main.postDelayed(clock, 250);
   }
@@ -386,8 +411,9 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (header.getAlpha() != fade) header.setAlpha(fade);
     Format picture = playback.exo.getVideoFormat();
     String place = playback.queued() > 1 ? getString(R.string.place, shown.getCurrentMediaItemIndex() + 1, playback.queued()) : null;
-    String ends = known && !music() ? getString(R.string.ends, DateFormat.getTimeFormat(this).format(new Date(System.currentTimeMillis() + (long) (left / shown.getPlaybackParameters().speed)))) : null;
-    text(R.id.about, TrackNames.join(place, picture == null || music() ? null : TrackNames.picture(this, picture), ends));
+    String ends = known && !music() ? getString(R.string.ends, clockTime((long) (left / shown.getPlaybackParameters().speed))) : null;
+    String sleep = playback.sleepAtEnd() || playback.sleepIn() >= 0 ? TrackNames.join(getString(R.string.sleep), sleepName()) : null;
+    text(R.id.about, TrackNames.join(place, picture == null || music() ? null : TrackNames.picture(this, picture), ends, sleep));
   }
 
   private static String named(Chapter c) { return c != null && c.named() ? c.title().trim() : null; }
@@ -417,10 +443,42 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       skip.setVisibility(c == null ? View.GONE : View.VISIBLE);
       focusOrder();
     }
-    boolean show = c != null && now - skippableAt < OFFER_MS && !panelShown() && !menu.isOpen() && !timingOpen();
+    boolean show = c != null && now - skippableAt < OFFER_MS && !panelShown() && !menu.isOpen() && !timingOpen() && playback.question == null;
     if (show == (offer.getVisibility() == View.VISIBLE)) return;
     offer.setVisibility(show ? View.VISIBLE : View.GONE);
     if (show) offer.requestFocus();
+  }
+
+  /** Shows what comes next in the queue when the credits start, or shortly before the end. */
+  private void next() {
+    if (shown == null) return;
+    Media m = playback.next(), current = playback.current();
+    long duration = shown.getDuration(), position = playback.position();
+    boolean show = false;
+    if (m != null && current != nextClosed && duration >= NEXT_MIN_MS && !music() && target < 0 && playback.failure == null && playback.question == null && !panelShown() && !menu.isOpen() && !timingOpen()) {
+      long credits = Chapter.closing(playback.chapters());
+      show = position >= (credits > duration / 2 ? Math.min(credits, duration - NEXT_MS) : duration - NEXT_MS);
+    }
+    if (show) {
+      long seconds = (long) Math.ceil((duration - position) / 1000.0 / shown.getPlaybackParameters().speed);
+      text(R.id.next_time, getString(R.string.next_in, time(seconds * 1000)));
+      if (m != nextUp) fillNext(m);
+    }
+    if (show == (next.getVisibility() == View.VISIBLE)) return;
+    next.setVisibility(show ? View.VISIBLE : View.GONE);
+    if (show) next.requestFocus();
+  }
+
+  private void fillNext(Media m) {
+    nextUp = m;
+    text(R.id.next_title, m.title() == null || m.title().isEmpty() ? getString(R.string.next_untitled) : m.title());
+    ImageView art = findViewById(R.id.next_art);
+    art.setVisibility(View.GONE);
+    Artwork.find(m, null, (sharp, soft) -> {
+      if (m != nextUp) return;
+      art.setImageBitmap(sharp);
+      art.setVisibility(View.VISIBLE);
+    });
   }
 
   private void skipChapter() {
@@ -521,6 +579,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (!playback.chapters().isEmpty()) menu.addLink(getString(R.string.chapters), chapterName(Chapter.at(playback.chapters(), playback.position())), from == R.string.chapters, this::openChapters);
     menu.addLink(getString(R.string.speed), speedName(shown.getPlaybackParameters().speed), from == R.string.speed, this::openSpeeds);
     if (!fitsScreen()) menu.addLink(getString(R.string.picture), getString(pictureName(playback.picture)), from == R.string.picture, this::openPicture);
+    menu.addLink(getString(R.string.sleep), sleepName(), from == R.string.sleep, this::openSleep);
     openMenu(more);
   }
 
@@ -543,6 +602,24 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
 
   private String speedName(float speed) { return speed == 1 ? getString(R.string.normal) : new DecimalFormat("0.##").format(speed) + "\u00d7"; }
 
+  private void openSleep() {
+    menu.start(getString(R.string.sleep), () -> openMore(R.string.sleep));
+    long left = playback.sleepIn();
+    menu.add(getString(R.string.off), "", left < 0 && !playback.sleepAtEnd(), () -> playback.setSleep(0));
+    if (left >= 0) menu.add(sleepName(), "", true, () -> { });
+    menu.add(getString(R.string.sleep_at_end), "", playback.sleepAtEnd(), () -> playback.setSleepAtEnd(true));
+    for (int m : SLEEP_MINUTES) menu.add(getResources().getQuantityString(R.plurals.minutes, m, m), "", false, () -> playback.setSleep(m));
+    menu.show();
+  }
+
+  private String sleepName() {
+    long left = playback.sleepIn();
+    return playback.sleepAtEnd() ? getString(R.string.sleep_at_end) : left < 0 ? getString(R.string.off) : getString(R.string.sleep_at, clockTime(left));
+  }
+
+  /** The time of day this many milliseconds from now. */
+  private String clockTime(long in) { return DateFormat.getTimeFormat(this).format(new Date(System.currentTimeMillis() + in)); }
+
   private void openPicture() {
     menu.start(getString(R.string.picture), () -> openMore(R.string.picture));
     for (int p : new int[] {AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL})
@@ -561,6 +638,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
 
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
     if (shown == null || playback.exo != shown) return super.dispatchKeyEvent(e);
+    playback.touched();
     int key = e.getKeyCode();
     boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
     if (playback.failure != null) return super.dispatchKeyEvent(e);
@@ -579,6 +657,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       case KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK: if (first) { showPanel(); openTracks(MediaTrackType.Audio, audio); } return true;
       default:
     }
+    if (playback.question != null) return super.dispatchKeyEvent(e);
     boolean center = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_NUMPAD_ENTER;
     boolean left = key == KeyEvent.KEYCODE_DPAD_LEFT, right = key == KeyEvent.KEYCODE_DPAD_RIGHT;
     if (timingOpen()) {
@@ -589,7 +668,8 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     }
     if (!panelShown() || timeline.isFocused()) {
       if (center) {
-        if (first && !panelShown() && offer.getVisibility() == View.VISIBLE) skipChapter();
+        if (first && next.getVisibility() == View.VISIBLE) playback.skip(1);
+        else if (first && !panelShown() && offer.getVisibility() == View.VISIBLE) skipChapter();
         else if (first) toggle();
         return true;
       }
@@ -605,7 +685,11 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
 
   @SuppressWarnings("deprecation")
   @Override public void onBackPressed() {
-    if (timingOpen()) closeTiming();
+    if (playback != null && playback.question != null) playback.stop();
+    else if (next.getVisibility() == View.VISIBLE) {
+      nextClosed = playback.current();
+      next();
+    } else if (timingOpen()) closeTiming();
     else if (menu.isOpen()) menu.back();
     else if (panelShown() && shown != null && shown.isPlaying() && !playback.choices(MediaTrackType.Video).isEmpty()) hidePanel();
     else if (playback != null) playback.stop();

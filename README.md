@@ -12,6 +12,7 @@ It speaks [FCast](https://fcast.org) version 4, an open protocol, so it isn't ti
 - Wakes the TV and opens by itself, also after a restart.
 - Works with the TV's remote: pause, seek, choose audio and subtitles, and change the speed or picture size.
 - Shows subtitles for a moment when you skip back to hear something again.
+- Shows what is next in a queue, and stops when nobody seems to be watching or a sleep timer ends.
 - Offers to skip intros and recaps when the file or the app marks them, and shows chapters on the timeline.
 
 If the TV can't decode a video, Plonk says so and tells the sending app, which can then convert it.

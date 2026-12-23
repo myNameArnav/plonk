@@ -24,6 +24,10 @@ Without it, videos only play while Plonk is open.
 
 Plonk offers **Skip intro** when a part is marked as one. The mark comes from the app that sent the video, or from a chapter in the file with a name like "Intro", "Opening" or "Recap". It can't find intros in files without named chapters.
 
+## Stopping by itself
+
+After at least three videos and an hour and a half without anyone using the remote or an app, Plonk asks if you're still watching. **More → Sleep timer** stops after a set time or at the end of the video. Then the TV's own settings decide when it turns off.
+
 ## Problems
 
 - **"Another app is using port 46899":** another FCast receiver is installed. Remove or stop it. Plonk keeps trying.
