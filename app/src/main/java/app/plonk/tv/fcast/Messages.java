@@ -37,10 +37,16 @@ public final class Messages {
 
   /** A Load for the other senders. Request headers are left out, since they may hold credentials. */
   public static byte[] load(Media.Playlist p) {
+    byte[] all = load(p, true);
+    // A queue can outgrow what one packet may hold. Its links and titles matter most.
+    return all.length < Connection.MAX_PACKET ? all : load(p, false);
+  }
+
+  private static byte[] load(Media.Playlist p, boolean details) {
     return packet(Message.Load, b -> {
-      if (!p.queue()) return Load.createLoad(b, MediaSource.Single, item(b, p.items().get(0)));
+      if (!p.queue()) return Load.createLoad(b, MediaSource.Single, item(b, p.items().get(0), details));
       int[] items = new int[p.items().size()];
-      for (int i = 0; i < items.length; i++) items[i] = queueItem(b, p.items().get(i));
+      for (int i = 0; i < items.length; i++) items[i] = queueItem(b, p.items().get(i), details);
       int vector = Queue.createItemsVector(b, items);
       Queue.startQueue(b);
       Queue.addItems(b, vector);
@@ -50,17 +56,18 @@ public final class Messages {
     });
   }
 
-  private static int queueItem(FlatBufferBuilder b, Media m) {
-    int item = item(b, m);
+  private static int queueItem(FlatBufferBuilder b, Media m, boolean details) {
+    int item = item(b, m, details);
     QueueItem.startQueueItem(b);
     QueueItem.addMediaItem(b, item);
+    if (m.playMs() > 0) QueueItem.addPlaybackDuration(b, Time.createTime(b, m.playMs() * 1000));
     return QueueItem.endQueueItem(b);
   }
 
-  private static int item(FlatBufferBuilder b, Media m) {
-    int container = b.createString(m.container()), url = b.createString(m.url());
-    int title = m.title() == null ? 0 : b.createString(m.title());
-    int thumbnail = m.thumbnail() == null ? 0 : b.createString(m.thumbnail());
+  private static int item(FlatBufferBuilder b, Media m, boolean details) {
+    int container = b.createString(m.container()), url = b.createString(m.url()), title = string(b, m.title()), thumbnail = string(b, m.thumbnail());
+    int metadata = details ? metadata(b, m) : 0;
+    int extra = details && !m.extra().isEmpty() ? MediaItem.createExtraMetadataVector(b, m.extra().stream().mapToInt(e -> entry(b, e)).toArray()) : 0;
     MediaItem.startMediaItem(b);
     MediaItem.addContainer(b, container);
     MediaItem.addSourceUrl(b, url);
@@ -69,7 +76,69 @@ public final class Messages {
     if (m.startMs() > 0) MediaItem.addStartTime(b, Time.createTime(b, m.startMs() * 1000));
     if (m.volume() != null) MediaItem.addVolume(b, m.volume());
     if (m.speed() != null) MediaItem.addSpeed(b, m.speed());
+    if (metadata != 0) {
+      MediaItem.addMetadataType(b, m.audio() == null ? Metadata.Video : Metadata.Audio);
+      MediaItem.addMetadata(b, metadata);
+    }
+    if (extra != 0) MediaItem.addExtraMetadata(b, extra);
     return MediaItem.endMediaItem(b);
+  }
+
+  private static int string(FlatBufferBuilder b, String s) { return s == null ? 0 : b.createString(s); }
+
+  /** Artist, album and chapters, or 0 if there are none. */
+  private static int metadata(FlatBufferBuilder b, Media m) {
+    if (m.audio() == null && m.chapters().isEmpty()) return 0;
+    int[] all = new int[m.chapters().size()];
+    for (int i = 0; i < all.length; i++) {
+      Media.Chapter c = m.chapters().get(i);
+      int title = b.createString(c.title()), skip = string(b, c.skipLabel());
+      Chapter.startChapter(b);
+      Chapter.addStart(b, Time.createTime(b, c.startMs() * 1000));
+      if (c.lengthMs() > 0) Chapter.addLength(b, Time.createTime(b, c.lengthMs() * 1000));
+      Chapter.addTitle(b, title);
+      if (skip != 0) Chapter.addSkipLabel(b, skip);
+      all[i] = Chapter.endChapter(b);
+    }
+    if (m.audio() == null) return VideoMetadata.createVideoMetadata(b, VideoMetadata.createChaptersVector(b, all));
+    int artist = string(b, m.audio().artist()), album = string(b, m.audio().album()), chapters = AudioMetadata.createChaptersVector(b, all);
+    AudioMetadata.startAudioMetadata(b);
+    if (artist != 0) AudioMetadata.addArtist(b, artist);
+    if (album != 0) AudioMetadata.addAlbum(b, album);
+    AudioMetadata.addChapters(b, chapters);
+    return AudioMetadata.endAudioMetadata(b);
+  }
+
+  private static int entry(FlatBufferBuilder b, Media.Entry e) {
+    int key = b.createString(e.key()), value = value(b, e.value());
+    MetadataKV.startMetadataKV(b);
+    MetadataKV.addKey(b, key);
+    MetadataKV.addValueType(b, type(e.value()));
+    if (value != 0) MetadataKV.addValue(b, value);
+    return MetadataKV.endMetadataKV(b);
+  }
+
+  private static byte type(Object value) {
+    return value instanceof String ? GenericMetaValue.String : value instanceof Double ? GenericMetaValue.Float : value instanceof Long ? GenericMetaValue.Int
+        : value instanceof List ? GenericMetaValue.List : value instanceof Media.Entry ? GenericMetaValue.KVPair : GenericMetaValue.NONE;
+  }
+
+  private static int value(FlatBufferBuilder b, Object value) {
+    if (value instanceof String s) return GenericMetaString.createGenericMetaString(b, b.createString(s));
+    if (value instanceof Double d) return GenericMetaFloat.createGenericMetaFloat(b, d);
+    if (value instanceof Long l) return GenericMetaInt.createGenericMetaInt(b, l);
+    if (value instanceof Media.Entry e) return entry(b, e);
+    if (!(value instanceof List<?> list)) return 0;
+    int[] all = new int[list.size()];
+    for (int i = 0; i < all.length; i++) {
+      Object o = list.get(i);
+      int v = value(b, o);
+      WrappedGenericMetaValue.startWrappedGenericMetaValue(b);
+      WrappedGenericMetaValue.addValueType(b, type(o));
+      if (v != 0) WrappedGenericMetaValue.addValue(b, v);
+      all[i] = WrappedGenericMetaValue.endWrappedGenericMetaValue(b);
+    }
+    return GenericMetaList.createGenericMetaList(b, GenericMetaList.createValueVector(b, all));
   }
 
   /** @param durationMs negative when unknown */
@@ -139,7 +208,7 @@ public final class Messages {
 
   public static byte[] queueInserted(Media m, int index) {
     return packet(Message.QueueInsert, b -> {
-      int item = queueItem(b, m);
+      int item = queueItem(b, m, true);
       return QueueInsert.createQueueInsert(b, item, QueuePosition.Index, QueueIndex.createQueueIndex(b, index));
     });
   }

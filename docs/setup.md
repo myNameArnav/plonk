@@ -36,3 +36,4 @@ After at least three videos and an hour and a half without anyone using the remo
 - **Subtitles come too early or too late:** open the subtitle list and choose **Timing**. It lasts for that file only.
 - **No sound:** Plonk shows a line above the controls when the TV can't decode the sound. Try another audio track.
 - **An older app doesn't connect:** Plonk needs FCast version 4.
+- **An app can't show a file from the phone, or the phone's screen:** Plonk plays links. It doesn't support FCast's file transfer (FCompanion) or screen mirroring.
