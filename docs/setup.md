@@ -29,5 +29,6 @@ Plonk offers **Skip intro** when a part is marked as one. The mark comes from th
 - **"Another app is using port 46899":** another FCast receiver is installed. Remove or stop it. Plonk keeps trying.
 - **An app can't find the TV:** both must be on the same network. Some guest networks keep devices apart. You can also type in the address shown on Plonk's screen.
 - **"This TV can't play this kind of video":** the TV has no decoder for it. Many TVs can't play 10-bit H.264 or AV1.
+- **Subtitles come too early or too late:** open the subtitle list and choose **Timing**. It lasts for that file only.
 - **No sound:** Plonk shows a line above the controls when the TV can't decode the sound. Try another audio track.
 - **An older app doesn't connect:** Plonk needs FCast version 4.
