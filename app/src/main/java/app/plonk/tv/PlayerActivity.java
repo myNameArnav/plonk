@@ -17,7 +17,6 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.CaptioningManager;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.OptIn;
 import androidx.media3.common.C;
@@ -32,6 +31,7 @@ import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.CaptionStyleCompat;
 import androidx.media3.ui.SubtitleView;
 import app.plonk.tv.fcast.Media;
+import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -42,6 +42,7 @@ import java.util.Objects;
 @OptIn(markerClass = UnstableApi.class)
 public class PlayerActivity extends Activity implements Playback.Screen, Player.Listener {
   private static final long HIDE_MS = 4000, SEEK_MS = 400, OFFER_MS = 10_000;
+  private static final float[] SPEEDS = {0.75f, 1, 1.25f, 1.5f, 1.75f, 2};
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Runnable wait = () -> this.buffering.setVisibility(View.VISIBLE), hide = this::hidePanel, seek = this::commitSeek, clock = this::clock;
@@ -51,9 +52,10 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private SubtitleView subtitles;
   private StyledView styled;
   private Timeline timeline;
-  private View panel, header, menu, error, cover, buffering;
+  private Menu menu;
+  private View panel, header, error, cover, buffering;
   private ImageView flash;
-  private TextView audio, subtitle, skip, offer;
+  private TextView audio, subtitle, more, skip, offer;
   private View menuFrom;
   /** Where the arrow keys have got to, or -1. */
   private long target = -1;
@@ -73,7 +75,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     styled = findViewById(R.id.styled);
     timeline = findViewById(R.id.timeline);
     panel = findViewById(R.id.panel);
-    menu = findViewById(R.id.menu);
+    menu = new Menu(this, this::menuClosed);
     error = findViewById(R.id.error);
     header = findViewById(R.id.header);
     cover = findViewById(R.id.cover);
@@ -95,8 +97,10 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     skip = findViewById(R.id.skip);
     offer = findViewById(R.id.offer);
     skip.setOnClickListener(v -> skipChapter());
-    audio.setOnClickListener(v -> openMenu(MediaTrackType.Audio, v));
-    subtitle.setOnClickListener(v -> openMenu(MediaTrackType.Subtitle, v));
+    audio.setOnClickListener(v -> openTracks(MediaTrackType.Audio, v));
+    subtitle.setOnClickListener(v -> openTracks(MediaTrackType.Subtitle, v));
+    more = findViewById(R.id.more);
+    more.setOnClickListener(v -> openMore(0));
     findViewById(R.id.retry).setOnClickListener(v -> playback.retry());
     findViewById(R.id.close).setOnClickListener(v -> playback.stop());
   }
@@ -122,6 +126,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (shown != null) shown.removeListener(this);
     shown = playback.exo;
     shown.addListener(this);
+    menu.hide();
     playback.show(this, surface);
     artwork();
     onVideoSizeChanged(shown.getVideoSize());
@@ -141,6 +146,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
 
   @Override public void close() {
     shown = null;
+    menu.hide();
     main.removeCallbacksAndMessages(null);
     finish();
   }
@@ -148,8 +154,29 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   // Playback
 
   @Override public void onVideoSizeChanged(VideoSize s) {
-    styled.setVideoSize(s.width, s.height);
-    if (s.height > 0) this.<AspectRatioFrameLayout>findViewById(R.id.frame).setAspectRatio(s.width * s.pixelWidthHeightRatio / s.height);
+    sizePicture();
+  }
+
+  private void sizePicture() {
+    VideoSize s = shown.getVideoSize();
+    AspectRatioFrameLayout frame = findViewById(R.id.frame), text = findViewById(R.id.styled_frame);
+    boolean zoom = playback.picture == AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
+    frame.setResizeMode(playback.picture);
+    // A picture larger than the screen would take the ends of its subtitles with it.
+    text.setResizeMode(zoom ? AspectRatioFrameLayout.RESIZE_MODE_FILL : playback.picture);
+    styled.setVideoSize(zoom ? 0 : s.width, zoom ? 0 : s.height);
+    if (s.height == 0) return;
+    frame.setAspectRatio(aspect(s));
+    text.setAspectRatio(aspect(s));
+  }
+
+  private static float aspect(VideoSize s) { return s.width * s.pixelWidthHeightRatio / s.height; }
+
+  /** Whether the picture already has the screen's shape, or there is none. */
+  private boolean fitsScreen() {
+    VideoSize s = shown.getVideoSize();
+    View screen = (View) findViewById(R.id.frame).getParent();
+    return s.height == 0 || screen.getHeight() == 0 || Math.abs(aspect(s) * screen.getHeight() / screen.getWidth() - 1) < 0.02f;
   }
 
   @Override public void onRenderedFirstFrame() {
@@ -215,7 +242,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   /** Up and down go from the timeline to the first button there is. */
   private void focusOrder() {
     int next = R.id.timeline;
-    for (View v : new View[] {subtitle, audio, skip}) if (v.getVisibility() == View.VISIBLE) next = v.getId();
+    for (View v : new View[] {more, subtitle, audio, skip}) if (v.getVisibility() == View.VISIBLE) next = v.getId();
     timeline.setNextFocusDownId(next);
     timeline.setNextFocusUpId(next);
   }
@@ -278,6 +305,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     boolean was = error.getVisibility() == View.VISIBLE;
     error.setVisibility(f == null ? View.GONE : View.VISIBLE);
     if (f == null) return;
+    menu.hide();
     hidePanel();
     String format = f.format() == null ? "" : TrackNames.codec(f.format());
     // Trying again can't help when the TV has no decoder for it.
@@ -296,7 +324,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   // The panel
 
   private void showPanel() {
-    if (menu.getVisibility() == View.VISIBLE) return;
+    if (menu.isOpen()) return;
     if (panel.getVisibility() != View.VISIBLE) {
       panel.setVisibility(View.VISIBLE);
       panel.setAlpha(0);
@@ -322,7 +350,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
 
   private void hidePanel() {
     main.removeCallbacks(hide);
-    if (menu.getVisibility() == View.VISIBLE || panel.getVisibility() != View.VISIBLE) return;
+    if (menu.isOpen() || panel.getVisibility() != View.VISIBLE) return;
     raiseSubtitles(0);
     panel.animate().alpha(0).setDuration(180).withEndAction(() -> panel.setVisibility(View.INVISIBLE));
   }
@@ -382,7 +410,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       skip.setVisibility(c == null ? View.GONE : View.VISIBLE);
       focusOrder();
     }
-    boolean show = c != null && now - skippableAt < OFFER_MS && !panelShown() && menu.getVisibility() != View.VISIBLE;
+    boolean show = c != null && now - skippableAt < OFFER_MS && !panelShown() && !menu.isOpen();
     if (show == (offer.getVisibility() == View.VISIBLE)) return;
     offer.setVisibility(show ? View.VISIBLE : View.GONE);
     if (show) offer.requestFocus();
@@ -418,61 +446,77 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     button.setVisibility(show ? View.VISIBLE : View.GONE);
   }
 
-  private void openMenu(int type, View from) {
-    LinearLayout options = findViewById(R.id.options);
+  private void openTracks(int type, View from) {
     List<Playback.Choice> tracks = playback.choices(type);
     if (tracks.isEmpty()) return;
-    options.removeAllViews();
-    text(R.id.menu_title, getString(type == MediaTrackType.Audio ? R.string.audio : R.string.subtitles));
-    View selected = null, first = null;
-    if (type == MediaTrackType.Subtitle) first = option(options, getString(R.string.off), "", () -> playback.turnOff(type));
+    boolean text = type == MediaTrackType.Subtitle;
+    menu.start(getString(text ? R.string.subtitles : R.string.audio), null);
+    if (text) menu.add(getString(R.string.off), "", tracks.stream().noneMatch(c -> c.selected() && c.supported()), () -> playback.turnOff(type));
     for (int i = 0; i < tracks.size(); i++) {
       Playback.Choice c = tracks.get(i);
       String detail = TrackNames.detail(this, tracks, i);
-      View v = option(options, TrackNames.title(this, c.format(), i), c.supported() ? detail : TrackNames.join(detail, getString(R.string.unsupported)), () -> playback.select(c));
-      if (!c.supported()) {
-        v.setFocusable(false);
-        v.setAlpha(0.45f);
-      } else if (c.selected()) {
-        selected = v;
-      } else if (first == null) {
-        first = v;
-      }
+      menu.add(TrackNames.title(this, c.format(), i), c.supported() ? detail : TrackNames.join(detail, getString(R.string.unsupported)),
+          c.selected(), c.supported() ? () -> playback.select(c) : null);
     }
-    if (selected == null && type == MediaTrackType.Subtitle) selected = first;
-    if (selected != null) selected.findViewById(R.id.option_check).setVisibility(View.VISIBLE);
+    openMenu(from);
+  }
+
+  /** The menu takes the panel's place. */
+  private void openMenu(View from) {
     menuFrom = from;
-    // The menu takes the panel's place.
     main.removeCallbacks(hide);
     panel.animate().alpha(0).setDuration(120).withEndAction(null);
-    menu.setAlpha(0);
-    menu.setTranslationX(panel.getPaddingEnd() / 2f);
-    menu.setVisibility(View.VISIBLE);
-    menu.animate().alpha(1).translationX(0).setDuration(180);
-    View focus = selected != null ? selected : first;
-    if (focus != null) focus.requestFocus();
+    menu.show();
   }
 
-  private View option(LinearLayout options, String title, String detail, Runnable choose) {
-    View v = getLayoutInflater().inflate(R.layout.option, options, false);
-    v.<TextView>findViewById(R.id.option_title).setText(title);
-    TextView more = v.findViewById(R.id.option_detail);
-    more.setText(detail);
-    more.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
-    v.findViewById(R.id.option_check).setVisibility(View.INVISIBLE);
-    v.setOnClickListener(x -> {
-      choose.run();
-      closeMenu();
-    });
-    options.addView(v);
-    return v;
-  }
-
-  private void closeMenu() {
-    menu.setVisibility(View.GONE);
+  private void menuClosed() {
     if (menuFrom != null && menuFrom.getVisibility() == View.VISIBLE) menuFrom.requestFocus();
     else timeline.requestFocus();
     showPanel();
+  }
+
+  // Everything else there is to choose
+
+  /** @param from the list someone comes back from, or 0 */
+  private void openMore(int from) {
+    menu.start(getString(R.string.more), null);
+    if (!playback.chapters().isEmpty()) menu.addLink(getString(R.string.chapters), chapterName(Chapter.at(playback.chapters(), playback.position())), from == R.string.chapters, this::openChapters);
+    menu.addLink(getString(R.string.speed), speedName(shown.getPlaybackParameters().speed), from == R.string.speed, this::openSpeeds);
+    if (!fitsScreen()) menu.addLink(getString(R.string.picture), getString(pictureName(playback.picture)), from == R.string.picture, this::openPicture);
+    openMenu(more);
+  }
+
+  private void openChapters() {
+    menu.start(getString(R.string.chapters), () -> openMore(R.string.chapters));
+    Chapter now = Chapter.at(playback.chapters(), playback.position());
+    for (Chapter c : playback.chapters()) menu.add(chapterName(c), time(c.start()), c.equals(now), () -> shown.seekTo(c.start()));
+    menu.show();
+  }
+
+  private String chapterName(Chapter c) {
+    return c == null ? "" : c.named() ? c.title().trim() : getString(R.string.chapter_number, playback.chapters().indexOf(c) + 1);
+  }
+
+  private void openSpeeds() {
+    menu.start(getString(R.string.speed), () -> openMore(R.string.speed));
+    for (float s : SPEEDS) menu.add(speedName(s), "", s == shown.getPlaybackParameters().speed, () -> playback.setSpeed(s));
+    menu.show();
+  }
+
+  private String speedName(float speed) { return speed == 1 ? getString(R.string.normal) : new DecimalFormat("0.##").format(speed) + "\u00d7"; }
+
+  private void openPicture() {
+    menu.start(getString(R.string.picture), () -> openMore(R.string.picture));
+    for (int p : new int[] {AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL})
+      menu.add(getString(pictureName(p)), getString(p == AspectRatioFrameLayout.RESIZE_MODE_FIT ? R.string.fit_help : p == AspectRatioFrameLayout.RESIZE_MODE_ZOOM ? R.string.zoom_help : R.string.stretch_help), p == playback.picture, () -> {
+        playback.picture = p;
+        sizePicture();
+      });
+    menu.show();
+  }
+
+  private static int pictureName(int mode) {
+    return mode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM ? R.string.zoom : mode == AspectRatioFrameLayout.RESIZE_MODE_FILL ? R.string.stretch : R.string.fit;
   }
 
   // The remote
@@ -482,7 +526,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     int key = e.getKeyCode();
     boolean down = e.getAction() == KeyEvent.ACTION_DOWN, first = down && e.getRepeatCount() == 0;
     if (playback.failure != null) return super.dispatchKeyEvent(e);
-    if (menu.getVisibility() == View.VISIBLE) return super.dispatchKeyEvent(e);
+    if (menu.isOpen()) return super.dispatchKeyEvent(e);
 
     switch (key) {
       case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_SPACE: if (first) toggle(); return true;
@@ -493,8 +537,8 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       case KeyEvent.KEYCODE_MEDIA_PREVIOUS: if (first) playback.skip(-1); return true;
       case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD: if (down) seekBy(1, e.getRepeatCount()); return true;
       case KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD: if (down) seekBy(-1, e.getRepeatCount()); return true;
-      case KeyEvent.KEYCODE_CAPTIONS: if (first) { showPanel(); openMenu(MediaTrackType.Subtitle, subtitle); } return true;
-      case KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK: if (first) { showPanel(); openMenu(MediaTrackType.Audio, audio); } return true;
+      case KeyEvent.KEYCODE_CAPTIONS: if (first) { showPanel(); openTracks(MediaTrackType.Subtitle, subtitle); } return true;
+      case KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK: if (first) { showPanel(); openTracks(MediaTrackType.Audio, audio); } return true;
       default:
     }
     boolean center = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_NUMPAD_ENTER;
@@ -517,7 +561,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
 
   @SuppressWarnings("deprecation")
   @Override public void onBackPressed() {
-    if (menu.getVisibility() == View.VISIBLE) closeMenu();
+    if (menu.isOpen()) menu.back();
     else if (panelShown() && shown != null && shown.isPlaying() && !playback.choices(MediaTrackType.Video).isEmpty()) hidePanel();
     else if (playback != null) playback.stop();
     else super.onBackPressed();

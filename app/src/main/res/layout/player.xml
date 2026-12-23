@@ -2,6 +2,8 @@
     android:layout_width="match_parent" android:layout_height="match_parent" android:background="@android:color/black">
   <androidx.media3.ui.AspectRatioFrameLayout android:id="@+id/frame" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_gravity="center">
     <SurfaceView android:id="@+id/surface" android:layout_width="match_parent" android:layout_height="match_parent"/>
+  </androidx.media3.ui.AspectRatioFrameLayout>
+  <androidx.media3.ui.AspectRatioFrameLayout android:id="@+id/styled_frame" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_gravity="center">
     <app.plonk.tv.StyledView android:id="@+id/styled" android:layout_width="match_parent" android:layout_height="match_parent"/>
   </androidx.media3.ui.AspectRatioFrameLayout>
 
@@ -35,6 +37,7 @@
       <TextView android:id="@+id/skip" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxWidth="260dp" android:drawableStart="@drawable/skip" android:visibility="gone"/>
       <TextView android:id="@+id/audio" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:maxWidth="220dp" android:drawableStart="@drawable/audio"/>
       <TextView android:id="@+id/subtitle" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:maxWidth="220dp" android:drawableStart="@drawable/captions"/>
+      <TextView android:id="@+id/more" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:text="@string/more" android:drawableStart="@drawable/more"/>
     </LinearLayout>
     <app.plonk.tv.Timeline android:id="@+id/timeline" android:layout_width="match_parent" android:layout_height="36dp" android:layout_marginTop="10dp"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">

@@ -45,6 +45,7 @@ public final class StyledView extends View {
     this.scale = scale;
   }
 
+  /** The video this covers exactly, or 0 if it covers something else. */
   void setVideoSize(int width, int height) {
     videoWidth = width;
     videoHeight = height;
@@ -152,7 +153,7 @@ public final class StyledView extends View {
     private void apply() {
       if (render == null || width == 0) return;
       render.setFrameSize(width, height);
-      if (videoWidth > 0) render.setStorageSize(videoWidth, videoHeight);
+      render.setStorageSize(videoWidth > 0 ? videoWidth : width, videoWidth > 0 ? videoHeight : height);
       render.setFontScale(scale);
     }
 

@@ -33,6 +33,7 @@ import androidx.media3.exoplayer.drm.DrmSessionManagerProvider;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
+import androidx.media3.ui.AspectRatioFrameLayout;
 import app.plonk.tv.fcast.Media;
 import app.plonk.tv.fcast.Messages;
 import app.plonk.tv.fcast.Receiver;
@@ -71,6 +72,8 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   ExoPlayer exo;
   Failure failure;
   boolean subtitleFailed;
+  /** How the picture fills the screen: an AspectRatioFrameLayout.ResizeMode. */
+  int picture;
   private List<Choice> choices = List.of();
   private List<Chapter> chapters = List.of();
   /** What the chapters were worked out from. */
@@ -105,6 +108,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     wanted = null;
     subtitleFailed = false;
     settled = false;
+    picture = AspectRatioFrameLayout.RESIZE_MODE_FIT;
     atEnd = false;
     playedAt = 0;
     loadedAt = SystemClock.elapsedRealtime();
