@@ -58,6 +58,11 @@ public class HomeActivity extends Activity {
     ReceiverService.onChange = null;
   }
 
+  @Override protected void onStop() {
+    super.onStop();
+    ReceiverService.tidySoon();
+  }
+
   @SuppressWarnings("deprecation")
   @Override public void onBackPressed() {
     if (listPanel.getVisibility() == View.VISIBLE) {
