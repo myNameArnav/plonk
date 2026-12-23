@@ -73,7 +73,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   Failure failure;
   boolean subtitleFailed;
   /** How the picture fills the screen: an AspectRatioFrameLayout.ResizeMode. */
-  int picture;
+  int picture = AspectRatioFrameLayout.RESIZE_MODE_FIT;
   private List<Choice> choices = List.of();
   private List<Chapter> chapters = List.of();
   /** What the chapters were worked out from. */
@@ -108,7 +108,6 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     wanted = null;
     subtitleFailed = false;
     settled = false;
-    picture = AspectRatioFrameLayout.RESIZE_MODE_FIT;
     atEnd = false;
     playedAt = 0;
     loadedAt = SystemClock.elapsedRealtime();
@@ -308,6 +307,8 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     // Lets a sender save where the film was left.
     progress(true);
     main.removeCallbacks(tick);
+    // An app may send episodes one by one, so this lasts until playback ends.
+    picture = AspectRatioFrameLayout.RESIZE_MODE_FIT;
     ExoPlayer old = exo;
     exo = null;
     old.release();
