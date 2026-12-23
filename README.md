@@ -2,6 +2,8 @@
 
 A small video player for Android TV and Google TV that other apps on your network control. It has no library, browser or accounts: an app sends it a link, and it plays.
 
+![Plonk's controls over a video, with chapters on the timeline](docs/player.jpg)
+
 It speaks [FCast](https://fcast.org) version 4, an open protocol, so it isn't tied to any one app. It uses the TV's own video decoders and needs only OpenGL ES 2, so it also runs on older TVs.
 
 ## What it does
