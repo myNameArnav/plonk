@@ -28,6 +28,17 @@ Plonk offers **Skip intro** when a part is marked as one. The mark comes from th
 
 After at least three videos and an hour and a half without anyone using the remote or an app, Plonk asks if you're still watching. **More → Sleep timer** stops after a set time or at the end of the video. Then the TV's own settings decide when it turns off.
 
+## When the TV is asleep
+
+Plonk turns the screen on when a video arrives. But many TVs suspend completely in standby, and then no app on them can answer. On the TV used for testing, an ordinary connection took anywhere from no time to 40 seconds to get through. After a Wake-on-LAN packet it took about 2 seconds.
+
+If videos don't start while the TV is off:
+
+- Turn on Wake-on-LAN or "wake on Wi-Fi" in the TV's settings, if it has them.
+- Use an app that sends a Wake-on-LAN packet, or turn the TV on first.
+
+For app developers: remember the TV's hardware (MAC) address while it's awake. When someone presses play, send the packet and keep trying to connect for a while. The packet can turn the screen on, so don't send it just to look for the TV.
+
 ## Problems
 
 - **"Another app is using port 46899":** another FCast receiver is installed. Remove or stop it. Plonk keeps trying.
