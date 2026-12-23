@@ -17,6 +17,8 @@ final class TrackNames {
   /** Titles are mostly the name of whoever made the file. These say something about the track. */
   private static final Pattern TELLING = Pattern.compile("(?i)\\b(comment\\w*|forced|sdh|cc|hearing|sign\\w*|songs?|lyrics|karaoke|full|dialogue|dub\\w*|original|descri\\w*|director\\w*|cast|score|music|isolated|stereo|surround|atmos|simplified|traditional|latin\\w*|brazil\\w*|canad\\w*|europe\\w*|castilian)\\b");
 
+  private static final Pattern PARTIAL = Pattern.compile("(?i)\\b(sign\\w*|songs?|lyrics|karaoke|forced|comment\\w*)\\b");
+
   private TrackNames() {}
 
   /** The language, or else the best there is. */
@@ -71,6 +73,32 @@ final class TrackNames {
     String t = s == null ? "" : s.trim();
     return t.matches("\\S+\\.\\S+\\.\\S+\\.\\S+") ? "" : t;
   }
+
+  /** A subtitle track's language, and whether it leaves out most of what is said. */
+  record Text(String language, boolean partial) {}
+
+  static Text text(Format f) {
+    boolean partial = (f.selectionFlags & C.SELECTION_FLAG_FORCED) != 0 || (f.roleFlags & C.ROLE_FLAG_COMMENTARY) != 0 || PARTIAL.matcher(label(f.label)).find();
+    return new Text(f.language, partial);
+  }
+
+  /** The track that best says what is being spoken: in the same language, or else in the TV's. -1 if none would help. */
+  static int transcript(List<Text> all, String spoken, String tv) {
+    int best = -1, most = 0;
+    for (int i = 0; i < all.size(); i++) {
+      Text t = all.get(i);
+      int fits = t.partial ? 0 : same(t.language, spoken) ? 3 : same(t.language, tv) ? 2 : unknown(t.language) ? 1 : 0;
+      if (fits > most) {
+        most = fits;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  private static boolean unknown(String tag) { return tag == null || tag.equals("und"); }
+
+  private static boolean same(String a, String b) { return !unknown(a) && !unknown(b) && a.split("-")[0].equals(b.split("-")[0]); }
 
   static String join(String... parts) {
     StringBuilder all = new StringBuilder();

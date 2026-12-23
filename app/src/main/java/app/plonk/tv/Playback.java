@@ -39,6 +39,7 @@ import app.plonk.tv.fcast.Receiver;
 import app.plonk.tv.fcast.Refused;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.IntConsumer;
@@ -92,6 +93,10 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   private boolean settled;
   /** Waiting at the end of an item in a queue that doesn't move on by itself. */
   private boolean atEnd;
+  /** The film's position when subtitles that were turned on for a moment go off again, or -1. */
+  private long peekUntil = -1;
+  private TrackSelectionParameters beforePeek;
+  private long pausedAt, pausedPosition;
   /** The id of an added subtitle that should be turned on once it is there. */
   private String wanted;
 
@@ -111,6 +116,8 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     autoplay = p.autoplay();
     failure = null;
     wanted = null;
+    peekUntil = -1;
+    pausedAt = 0;
     subtitleFailed = false;
     settled = false;
     timing.set(0);
@@ -146,7 +153,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   }
 
   private static MediaItem item(Media m) {
-    String type = m.container().toLowerCase(java.util.Locale.ROOT);
+    String type = m.container().toLowerCase(Locale.ROOT);
     int semicolon = type.indexOf(';');
     if (semicolon >= 0) type = type.substring(0, semicolon).trim();
     // Only streaming manifests need naming. Files are recognised by their content, which is
@@ -169,7 +176,21 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     return exo;
   }
 
-  @Override public void resume() throws Refused { loaded().play(); }
+  @Override public void resume() throws Refused {
+    loaded();
+    play();
+  }
+
+  /** After a long break it goes back a little, to pick up the thread. */
+  void play() {
+    long back = pausedAt == 0 ? 0 : rewind(SystemClock.elapsedRealtime() - pausedAt), position = exo.getCurrentPosition();
+    boolean moved = Math.abs(position - pausedPosition) > 1000;
+    pausedAt = 0;
+    if (back > 0 && !moved && !choices(MediaTrackType.Video).isEmpty() && exo.isCurrentMediaItemSeekable() && !exo.isCurrentMediaItemLive()) exo.seekTo(Math.max(0, position - back));
+    exo.play();
+  }
+
+  static long rewind(long away) { return away < 60_000 ? 0 : away < 600_000 ? 5000 : 10_000; }
 
   @Override public void pause() throws Refused { loaded().pause(); }
 
@@ -203,11 +224,43 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   }
 
   void turnOff(int type) {
+    if (type == MediaTrackType.Subtitle) peekUntil = -1;
     int t = trackType(type);
     exo.setTrackSelectionParameters(exo.getTrackSelectionParameters().buildUpon().clearOverridesOfType(t).setTrackTypeDisabled(t, true).build());
   }
 
+  /** Someone went back to hear something again: shows subtitles until the film is back at this position. */
+  void peek(long until) {
+    if (peekUntil >= 0) return;
+    List<Choice> all = choices(MediaTrackType.Subtitle);
+    all.removeIf(c -> !c.supported);
+    if (all.stream().anyMatch(Choice::selected)) return;
+    String spoken = null;
+    for (Choice c : choices(MediaTrackType.Audio)) if (c.selected) spoken = c.format.language;
+    int best = TrackNames.transcript(all.stream().map(c -> TrackNames.text(c.format)).toList(), spoken, Locale.getDefault().getLanguage());
+    if (best < 0) return;
+    peekUntil = until;
+    beforePeek = exo.getTrackSelectionParameters();
+    Choice c = all.get(best);
+    exo.setTrackSelectionParameters(beforePeek.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+        .setOverrideForType(new TrackSelectionOverride(c.group.getMediaTrackGroup(), c.index)).build());
+  }
+
+  /** Ends that when the film gets there, or when someone went much further back. */
+  void checkPeek() {
+    if (exo == null || peekUntil < 0) return;
+    long position = exo.getCurrentPosition();
+    if (position > peekUntil || position < peekUntil - 60_000) endPeek();
+  }
+
+  private void endPeek() {
+    if (peekUntil < 0) return;
+    peekUntil = -1;
+    exo.setTrackSelectionParameters(beforePeek);
+  }
+
   void select(Choice c) {
+    peekUntil = -1;
     TrackSelectionParameters.Builder b = exo.getTrackSelectionParameters().buildUpon()
         .setTrackTypeDisabled(trackType(c.type), false)
         .setOverrideForType(new TrackSelectionOverride(c.group.getMediaTrackGroup(), c.index));
@@ -439,6 +492,12 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
 
   @Override public void onPlayWhenReadyChanged(boolean play, int reason) {
     atEnd = !play && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM;
+    if (play || atEnd) {
+      pausedAt = 0;
+    } else {
+      pausedAt = SystemClock.elapsedRealtime();
+      pausedPosition = exo.getCurrentPosition();
+    }
   }
 
   @Override public void onMediaItemTransition(MediaItem item, int reason) {
@@ -448,6 +507,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     receiver.broadcast(Messages.queueSelected(index));
     playedAt = 0;
     timing.set(0);
+    endPeek();
     apply(m, false);
     if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && m.startMs() > 0) exo.seekTo(m.startMs());
   }
@@ -469,8 +529,10 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
       int n = type == MediaTrackType.Video ? 1 : g.length;
       // Some TVs understate their decoders, so a track that only exceeds what one claims still counts.
       // The player tries those too.
+      // Subtitles that are only on for a moment still count as off, here and for senders.
+      boolean hidden = type == MediaTrackType.Subtitle && peekUntil >= 0;
       for (int i = 0; i < n; i++)
-        found.add(new Choice(id++, type, g, i, g.getTrackFormat(i), g.isTrackSupported(i, true), n == 1 ? g.isSelected() : g.isTrackSelected(i)));
+        found.add(new Choice(id++, type, g, i, g.getTrackFormat(i), g.isTrackSupported(i, true), !hidden && (n == 1 ? g.isSelected() : g.isTrackSelected(i))));
     }
     if (found.equals(choices)) return;
     choices = found;
@@ -575,7 +637,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
 
   static DefaultHttpDataSource.Factory http(Map<String, String> headers) {
     String agent = null;
-    for (Map.Entry<String, String> h : headers.entrySet()) if (Util.areEqual(h.getKey().toLowerCase(java.util.Locale.ROOT), "user-agent")) agent = h.getValue();
+    for (Map.Entry<String, String> h : headers.entrySet()) if (Util.areEqual(h.getKey().toLowerCase(Locale.ROOT), "user-agent")) agent = h.getValue();
     return new DefaultHttpDataSource.Factory()
         .setUserAgent(agent != null ? agent : "Plonk/" + BuildConfig.VERSION_NAME)
         .setAllowCrossProtocolRedirects(true)

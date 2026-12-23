@@ -42,6 +42,8 @@ import java.util.Objects;
 @OptIn(markerClass = UnstableApi.class)
 public class PlayerActivity extends Activity implements Playback.Screen, Player.Listener {
   private static final long HIDE_MS = 4000, SEEK_MS = 400, OFFER_MS = 10_000, MAX_TIMING_MS = 30_000;
+  /** Going back this far is to hear something again. */
+  private static final long MAX_AGAIN_MS = 30_000;
   private static final float[] SPEEDS = {0.75f, 1, 1.25f, 1.5f, 1.75f, 2};
 
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -365,6 +367,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     main.removeCallbacks(clock);
     if (panelShown()) times();
     offer();
+    playback.checkPeek();
     main.postDelayed(clock, 250);
   }
 
@@ -488,7 +491,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     text(R.id.timing_value, timingName());
     timing.setVisibility(View.VISIBLE);
     // Subtitles only move along with the film.
-    playback.exo.play();
+    playback.play();
   }
 
   private void closeTiming() {
@@ -565,7 +568,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
 
     switch (key) {
       case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_SPACE: if (first) toggle(); return true;
-      case KeyEvent.KEYCODE_MEDIA_PLAY: if (first) { shown.play(); showPanel(); } return true;
+      case KeyEvent.KEYCODE_MEDIA_PLAY: if (first) { playback.play(); showPanel(); } return true;
       case KeyEvent.KEYCODE_MEDIA_PAUSE: if (first) { shown.pause(); showPanel(); } return true;
       case KeyEvent.KEYCODE_MEDIA_STOP: if (first) playback.stop(); return true;
       case KeyEvent.KEYCODE_MEDIA_NEXT: if (first) playback.skip(1); return true;
@@ -611,7 +614,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
 
   private void toggle() {
     if (shown.getPlayWhenReady()) shown.pause();
-    else shown.play();
+    else playback.play();
     flash(shown.getPlayWhenReady() ? R.drawable.play : R.drawable.pause);
     showPanel();
   }
@@ -644,6 +647,8 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
 
   private void commitSeek() {
     if (shown == null || target < 0) return;
+    long from = shown.getCurrentPosition();
+    if (target < from && from - target <= MAX_AGAIN_MS) playback.peek(from + 1000);
     shown.seekTo(target);
     target = -1;
   }
