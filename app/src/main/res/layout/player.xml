@@ -55,6 +55,29 @@
     </ScrollView>
   </LinearLayout>
 
+  <LinearLayout android:id="@+id/next" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end|bottom" android:layout_margin="36dp" android:gravity="center_vertical" android:orientation="horizontal"
+      android:background="@drawable/card" android:padding="16dp" android:focusable="true" android:visibility="gone">
+    <ImageView android:id="@+id/next_art" android:layout_width="160dp" android:layout_height="90dp" android:layout_marginEnd="20dp" android:background="@drawable/art" android:scaleType="centerCrop" android:visibility="gone" android:contentDescription="@null"/>
+    <LinearLayout android:layout_width="280dp" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:layout_marginEnd="8dp" android:orientation="vertical">
+      <TextView android:id="@+id/next_time" style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/brand" android:fontFeatureSettings="tnum"/>
+      <TextView android:id="@+id/next_title" style="@style/Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="22sp" android:maxLines="2" android:ellipsize="end"/>
+      <TextView style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/next_help" android:textSize="14sp"/>
+    </LinearLayout>
+  </LinearLayout>
+
+  <FrameLayout android:id="@+id/question" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+    <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/scrim"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_margin="36dp" android:orientation="vertical" android:clipChildren="false" android:clipToPadding="false"
+        android:background="@drawable/card" android:paddingStart="36dp" android:paddingEnd="36dp" android:paddingTop="30dp" android:paddingBottom="32dp">
+      <TextView android:id="@+id/question_title" style="@style/Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="32sp"/>
+      <TextView android:id="@+id/question_help" style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="18sp"/>
+      <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:clipChildren="false" android:orientation="horizontal">
+        <TextView android:id="@+id/keep" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="12dp" android:text="@string/keep_watching"/>
+        <TextView android:id="@+id/end" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/stop"/>
+      </LinearLayout>
+    </LinearLayout>
+  </FrameLayout>
+
   <!-- At the top, so the subtitles stay in view. -->
   <LinearLayout android:id="@+id/timing" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal|top" android:layout_marginTop="36dp" android:gravity="center_horizontal" android:orientation="vertical"
       android:background="@drawable/card" android:paddingStart="36dp" android:paddingEnd="36dp" android:paddingTop="20dp" android:paddingBottom="22dp" android:visibility="gone">

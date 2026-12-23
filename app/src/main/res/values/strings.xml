@@ -62,6 +62,22 @@
   <string name="on_time">On time</string>
   <string name="earlier">%1$s s earlier</string>
   <string name="later">%1$s s later</string>
+  <string name="next_in">Up next in %1$s</string>
+  <string name="next_untitled">The next video</string>
+  <string name="next_help">OK plays it now, Back hides this</string>
+  <string name="watching_title">Still watching?</string>
+  <string name="watching_help">Nobody has used the remote for a while. Without an answer, playback stops in 5 minutes.</string>
+  <string name="sleep_title">The sleep timer has ended</string>
+  <string name="sleep_help">Without an answer, playback stops in a minute.</string>
+  <string name="keep_watching">Keep watching</string>
+  <string name="stop">Stop</string>
+  <string name="sleep">Sleep timer</string>
+  <string name="sleep_at">Stops at %1$s</string>
+  <string name="sleep_at_end">At the end of this video</string>
+  <plurals name="minutes">
+    <item quantity="one">%1$d minute</item>
+    <item quantity="other">%1$d minutes</item>
+  </plurals>
   <string name="paused">Paused</string>
   <string name="error_gone">It isn’t at its address any more.</string>
   <string name="unsupported">This TV can’t play it</string>
