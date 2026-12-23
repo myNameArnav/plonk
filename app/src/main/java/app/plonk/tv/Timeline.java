@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.util.AttributeSet;
 import android.view.View;
+import java.util.List;
 
 /** Where the film is and how much is buffered. Grows a handle while it has focus, and shows the time above it while seeking. */
 public class Timeline extends View {
@@ -14,6 +15,8 @@ public class Timeline extends View {
   private final ValueAnimator grow = new ValueAnimator();
   private float played, buffered, focus;
   private String label;
+  private List<Chapter> chapters = List.of();
+  private long duration;
 
   public Timeline(Context c, AttributeSet a) {
     super(c, a);
@@ -38,6 +41,14 @@ public class Timeline extends View {
     invalidate();
   }
 
+  /** Shows where chapters begin. */
+  void setChapters(List<Chapter> chapters, long duration) {
+    if (this.chapters == chapters && this.duration == duration) return;
+    this.chapters = chapters;
+    this.duration = duration;
+    invalidate();
+  }
+
   @Override protected void onFocusChanged(boolean gained, int direction, android.graphics.Rect from) {
     super.onFocusChanged(gained, direction, from);
     grow.cancel();
@@ -50,6 +61,11 @@ public class Timeline extends View {
     bar(canvas, width, y, half, 0x40F7F5EF);
     bar(canvas, width * buffered, y, half, 0x59F7F5EF);
     bar(canvas, x, y, half, getContext().getColor(R.color.brand));
+    paint.setColor(getContext().getColor(R.color.ground));
+    for (Chapter c : chapters) {
+      float at = width * c.start() / duration;
+      if (at > 4 * unit) canvas.drawRect(at - unit, y - half, at + unit, y + half, paint);
+    }
     paint.setColor(getContext().getColor(R.color.text));
     if (knob > 0) canvas.drawCircle(Math.max(knob, Math.min(width - knob, x)), y, knob, paint);
     if (label != null) {

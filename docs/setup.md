@@ -17,8 +17,12 @@ Without it, videos only play while Plonk is open.
 | OK, Play/Pause | Pause or play |
 | Left, Right | Back or forward 10 seconds. Hold to go faster |
 | Up, Down | Show the controls, then move to audio and subtitles |
-| Next, Previous | Move through a queue |
+| Next, Previous | Move through a queue, or through chapters |
 | Back | Hide the controls, then close the video |
+
+## Skipping intros
+
+Plonk offers **Skip intro** when a part is marked as one. The mark comes from the app that sent the video, or from a chapter in the file with a name like "Intro", "Opening" or "Recap". It can't find intros in files without named chapters.
 
 ## Problems
 

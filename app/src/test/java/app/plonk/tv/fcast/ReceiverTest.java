@@ -144,6 +144,28 @@ public class ReceiverTest {
     }
   }
 
+  @Test public void readsChapters() throws Exception {
+    try (TestSender s = allowed("Phone")) {
+      s.send(Message.Load, b -> {
+        int container = b.createString("video/mp4"), url = b.createString(URL), title = b.createString("Opening"), skip = b.createString("Skip song");
+        Chapter.startChapter(b);
+        Chapter.addTitle(b, title);
+        Chapter.addSkipLabel(b, skip);
+        Chapter.addStart(b, Time.createTime(b, 5_000_000));
+        Chapter.addLength(b, Time.createTime(b, 90_000_000));
+        int video = VideoMetadata.createVideoMetadata(b, VideoMetadata.createChaptersVector(b, new int[] {Chapter.endChapter(b)}));
+        MediaItem.startMediaItem(b);
+        MediaItem.addContainer(b, container);
+        MediaItem.addSourceUrl(b, url);
+        MediaItem.addMetadataType(b, Metadata.Video);
+        MediaItem.addMetadata(b, video);
+        return Load.createLoad(b, MediaSource.Single, MediaItem.endMediaItem(b));
+      });
+      assertEquals("load", call());
+      assertEquals(List.of(new Media.Chapter(5000, 90_000, "Opening", "Skip song")), loads.get(0).items().get(0).chapters());
+    }
+  }
+
   @Test public void playsWhenTheSenderLeftBeforeItWasAllowed() throws Exception {
     try (TestSender s = connect("One-shot")) { s.load(URL); assertNotNull(asked.poll(5, TimeUnit.SECONDS)); }
     onMain(() -> receiver.answer(new Sender("127.0.0.1", "One-shot", "Test"), Receiver.Answer.ALLOW));

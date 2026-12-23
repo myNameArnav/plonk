@@ -72,6 +72,11 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   Failure failure;
   boolean subtitleFailed;
   private List<Choice> choices = List.of();
+  private List<Chapter> chapters = List.of();
+  /** What the chapters were worked out from. */
+  private List<Choice> chaptersFrom;
+  private Media chaptersOf;
+  private long chaptersLength;
   private Screen screen;
   private boolean queue, autoplay;
   private int state = PlaybackState.Idle, subtitles;
@@ -277,10 +282,15 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     return index;
   }
 
-  /** For the remote's next and previous keys. */
+  /** For the remote's next and previous keys: through a queue, or else through chapters. */
   void skip(int by) {
+    if (!queue) {
+      long to = Chapter.beside(chapters, position(), by);
+      if (to >= 0 && exo.isCurrentMediaItemSeekable()) exo.seekTo(to);
+      return;
+    }
     int index = exo.getCurrentMediaItemIndex() + by;
-    if (!queue || index < 0 || index >= items.size()) return;
+    if (index < 0 || index >= items.size()) return;
     try {
       queueSelect(index);
     } catch (Refused outOfStep) {
@@ -366,6 +376,19 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
 
   int queued() { return items.size(); }
 
+  List<Chapter> chapters() { return chapters; }
+
+  private void findChapters() {
+    long length = exo == null || exo.isCurrentMediaItemLive() ? 0 : exo.getDuration();
+    if (choices == chaptersFrom && length == chaptersLength && current() == chaptersOf) return;
+    chaptersOf = current();
+    chaptersFrom = choices;
+    chaptersLength = length;
+    List<Format> formats = new ArrayList<>();
+    for (Choice c : choices) formats.add(c.format);
+    chapters = exo == null ? List.of() : Chapter.find(current(), formats, length);
+  }
+
   List<Choice> choices(int type) {
     List<Choice> some = new ArrayList<>();
     for (Choice c : choices) if (c.type == type) some.add(c);
@@ -381,6 +404,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   }
 
   private void update() {
+    findChapters();
     int now;
     if (exo == null || failure != null) now = PlaybackState.Idle;
     else now = switch (exo.getPlaybackState()) {

@@ -11,6 +11,7 @@ It speaks [FCast](https://fcast.org) version 4, an open protocol, so it isn't ti
 - Asks on the TV the first time a device wants to play something, then remembers it.
 - Wakes the TV and opens by itself, also after a restart.
 - Works with the TV's remote: pause, seek, and choose audio and subtitles.
+- Offers to skip intros and recaps when the file or the app marks them, and shows chapters on the timeline.
 
 If the TV can't decode a video, Plonk says so and tells the sending app, which can then convert it.
 

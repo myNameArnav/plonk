@@ -22,6 +22,8 @@
   <ProgressBar android:id="@+id/buffering" android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="center" android:indeterminateTint="@color/text" android:visibility="gone"/>
   <ImageView android:id="@+id/flash" android:layout_width="96dp" android:layout_height="96dp" android:layout_gravity="center" android:padding="28dp" android:background="@drawable/disc" android:alpha="0" android:contentDescription="@null"/>
 
+  <TextView android:id="@+id/offer" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end|bottom" android:layout_marginEnd="56dp" android:layout_marginBottom="56dp" android:maxWidth="320dp" android:drawableStart="@drawable/skip" android:visibility="gone"/>
+
   <LinearLayout android:id="@+id/panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical" android:clipChildren="false" android:clipToPadding="false"
       android:background="@drawable/scrim" android:paddingStart="56dp" android:paddingEnd="56dp" android:paddingTop="96dp" android:paddingBottom="36dp" android:visibility="invisible">
     <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="bottom" android:orientation="horizontal" android:clipChildren="false">
@@ -30,7 +32,8 @@
         <TextView android:id="@+id/about" style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:ellipsize="end"/>
         <TextView android:id="@+id/notice" style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/problem" android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>
       </LinearLayout>
-      <TextView android:id="@+id/audio" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxWidth="220dp" android:drawableStart="@drawable/audio"/>
+      <TextView android:id="@+id/skip" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxWidth="260dp" android:drawableStart="@drawable/skip" android:visibility="gone"/>
+      <TextView android:id="@+id/audio" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:maxWidth="220dp" android:drawableStart="@drawable/audio"/>
       <TextView android:id="@+id/subtitle" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:maxWidth="220dp" android:drawableStart="@drawable/captions"/>
     </LinearLayout>
     <app.plonk.tv.Timeline android:id="@+id/timeline" android:layout_width="match_parent" android:layout_height="36dp" android:layout_marginTop="10dp"/>

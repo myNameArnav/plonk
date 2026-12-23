@@ -36,11 +36,12 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /** The video, and the controls for the TV's remote. */
 @OptIn(markerClass = UnstableApi.class)
 public class PlayerActivity extends Activity implements Playback.Screen, Player.Listener {
-  private static final long HIDE_MS = 4000, SEEK_MS = 400;
+  private static final long HIDE_MS = 4000, SEEK_MS = 400, OFFER_MS = 10_000;
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Runnable wait = () -> this.buffering.setVisibility(View.VISIBLE), hide = this::hidePanel, seek = this::commitSeek, clock = this::clock;
@@ -52,11 +53,14 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private Timeline timeline;
   private View panel, header, menu, error, cover, buffering;
   private ImageView flash;
-  private TextView audio, subtitle;
+  private TextView audio, subtitle, skip, offer;
   private View menuFrom;
   /** Where the arrow keys have got to, or -1. */
   private long target = -1;
   private int lastState = -1;
+  /** The part that can be skipped now, and since when. */
+  private Chapter skippable;
+  private long skippableAt;
   private Media artFor;
   private boolean artIsCover;
 
@@ -88,6 +92,9 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     } else {
       subtitles.setStyle(new CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null));
     }
+    skip = findViewById(R.id.skip);
+    offer = findViewById(R.id.offer);
+    skip.setOnClickListener(v -> skipChapter());
     audio.setOnClickListener(v -> openMenu(MediaTrackType.Audio, v));
     subtitle.setOnClickListener(v -> openMenu(MediaTrackType.Subtitle, v));
     findViewById(R.id.retry).setOnClickListener(v -> playback.retry());
@@ -194,9 +201,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     findViewById(R.id.paused).setVisibility(moving ? View.GONE : View.VISIBLE);
     trackButton(audio, R.string.audio, MediaTrackType.Audio, 2);
     trackButton(subtitle, R.string.subtitles, MediaTrackType.Subtitle, 1);
-    int next = audio.getVisibility() == View.VISIBLE ? R.id.audio : subtitle.getVisibility() == View.VISIBLE ? R.id.subtitle : R.id.timeline;
-    timeline.setNextFocusDownId(next);
-    timeline.setNextFocusUpId(next);
+    focusOrder();
     notice();
     showError(playback.failure);
     if (state != lastState) {
@@ -205,6 +210,14 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       lastState = state;
     }
     times();
+  }
+
+  /** Up and down go from the timeline to the first button there is. */
+  private void focusOrder() {
+    int next = R.id.timeline;
+    for (View v : new View[] {subtitle, audio, skip}) if (v.getVisibility() == View.VISIBLE) next = v.getId();
+    timeline.setNextFocusDownId(next);
+    timeline.setNextFocusUpId(next);
   }
 
   private boolean music() { return playback.choices(MediaTrackType.Video).isEmpty() && !playback.choices(MediaTrackType.Audio).isEmpty(); }
@@ -319,6 +332,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private void clock() {
     main.removeCallbacks(clock);
     if (panelShown()) times();
+    offer();
     main.postDelayed(clock, 250);
   }
 
@@ -330,7 +344,8 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     boolean known = !live && duration > 0;
     long left = known ? Math.max(0, duration - position) : 0;
     text(R.id.remaining, live ? getString(R.string.live) : known ? "\u2212" + time(left) : "");
-    timeline.set(known ? Math.min(1, position / (float) duration) : 0, known ? shown.getBufferedPosition() / (float) duration : 0, target >= 0 ? time(target) : null);
+    timeline.set(known ? Math.min(1, position / (float) duration) : 0, known ? shown.getBufferedPosition() / (float) duration : 0, target >= 0 ? TrackNames.join(time(target), named(Chapter.at(playback.chapters(), target))) : null);
+    timeline.setChapters(playback.chapters(), duration);
     // The time being sought takes the place of the title.
     float fade = target >= 0 ? 0 : 1;
     if (header.getAlpha() != fade) header.setAlpha(fade);
@@ -338,6 +353,45 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     String place = playback.queued() > 1 ? getString(R.string.place, shown.getCurrentMediaItemIndex() + 1, playback.queued()) : null;
     String ends = known && !music() ? getString(R.string.ends, DateFormat.getTimeFormat(this).format(new Date(System.currentTimeMillis() + (long) (left / shown.getPlaybackParameters().speed)))) : null;
     text(R.id.about, TrackNames.join(place, picture == null || music() ? null : TrackNames.picture(this, picture), ends));
+  }
+
+  private static String named(Chapter c) { return c != null && c.named() ? c.title().trim() : null; }
+
+  // Skipping
+
+  /** Offers to skip an intro: over the picture when it starts, and among the controls for as long as it lasts. */
+  private void offer() {
+    if (shown == null) return;
+    List<Chapter> all = playback.chapters();
+    Chapter c = playback.failure != null || target >= 0 ? null : Chapter.at(all, playback.position());
+    if (c != null && !c.skippable(all)) c = null;
+    long now = SystemClock.elapsedRealtime();
+    if (!Objects.equals(c, skippable)) {
+      skippable = c;
+      skippableAt = now;
+      if (c != null) {
+        String label = c.label() != null ? c.label() : getString(switch (c.kind()) {
+          case RECAP -> R.string.skip_recap;
+          case CREDITS -> R.string.skip_credits;
+          default -> R.string.skip_intro;
+        });
+        skip.setText(label);
+        offer.setText(label);
+      }
+      if (c == null && skip.isFocused()) timeline.requestFocus();
+      skip.setVisibility(c == null ? View.GONE : View.VISIBLE);
+      focusOrder();
+    }
+    boolean show = c != null && now - skippableAt < OFFER_MS && !panelShown() && menu.getVisibility() != View.VISIBLE;
+    if (show == (offer.getVisibility() == View.VISIBLE)) return;
+    offer.setVisibility(show ? View.VISIBLE : View.GONE);
+    if (show) offer.requestFocus();
+  }
+
+  private void skipChapter() {
+    if (skippable == null) return;
+    shown.seekTo(skippable.end());
+    offer();
   }
 
   private static String time(long ms) {
@@ -446,7 +500,11 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     boolean center = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_NUMPAD_ENTER;
     boolean left = key == KeyEvent.KEYCODE_DPAD_LEFT, right = key == KeyEvent.KEYCODE_DPAD_RIGHT;
     if (!panelShown() || timeline.isFocused()) {
-      if (center) { if (first) toggle(); return true; }
+      if (center) {
+        if (first && !panelShown() && offer.getVisibility() == View.VISIBLE) skipChapter();
+        else if (first) toggle();
+        return true;
+      }
       if (left || right) { if (down) seekBy(right ? 1 : -1, e.getRepeatCount()); return true; }
       if (!panelShown() && (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN || key == KeyEvent.KEYCODE_MENU)) {
         if (first) showPanel();
