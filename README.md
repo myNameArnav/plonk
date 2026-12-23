@@ -9,7 +9,7 @@ It speaks [FCast](https://fcast.org) version 4, an open protocol, so it isn't ti
 - Plays files, HLS and DASH with whatever video and audio formats your TV can decode.
 - Shows text and image (PGS) subtitles, and styled ones (ASS) as their author made them, from the file or added by the sending app.
 - Asks on the TV the first time a device wants to play something, then remembers it.
-- Wakes the TV and opens by itself, also after a restart.
+- Turns the screen on and opens by itself, also after a restart. A TV in deep standby may need [Wake-on-LAN](docs/setup.md#when-the-tv-is-asleep) from the sending app.
 - Works with the TV's remote: pause, seek, choose audio and subtitles, and change the speed or picture size.
 - Shows subtitles for a moment when you skip back to hear something again.
 - Shows what is next in a queue, and stops when nobody seems to be watching or a sleep timer ends.
