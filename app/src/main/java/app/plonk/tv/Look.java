@@ -55,6 +55,7 @@ final class Look {
   private final Context context;
   private final SharedPreferences saved;
   private final CaptioningManager tv;
+  private float covered;
 
   Look(Context c) {
     context = c;
@@ -114,10 +115,17 @@ final class Look {
 
   private float height() { return get(Part.HEIGHT) * 0.04f; }
 
+  /** @param part how much of the bottom of the screen something else needs
+   *  @return whether that is a change */
+  boolean cover(float part) {
+    if (part == covered) return false;
+    covered = part;
+    return true;
+  }
+
   void apply(SubtitleView v) {
-    // Measured against the whole screen, or the text would shrink whenever the panel pushes it up.
-    v.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * size(), true);
-    v.setBottomPaddingFraction(height());
+    v.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * size());
+    v.setBottomPaddingFraction(Math.max(height(), covered));
     CaptionStyleCompat s = tv.isEnabled() ? CaptionStyleCompat.createFromCaptionStyle(tv.getUserStyle())
         : new CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null);
     v.setStyle(new CaptionStyleCompat(chosen(Part.COLOUR) ? COLOURS[get(Part.COLOUR)] : s.foregroundColor,
@@ -140,7 +148,9 @@ final class Look {
     if (c.bitmap != null) return image(c);
     if (c.text == null) return c;
     Cue.Builder b = c.buildUpon();
-    if (c.lineType == Cue.LINE_TYPE_FRACTION && c.line >= LOW) b.setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET);
+    // Lines counted from the bottom are below zero.
+    boolean low = c.lineType == Cue.LINE_TYPE_FRACTION ? c.line >= Math.min(LOW, 0.9f - covered) : c.lineType == Cue.LINE_TYPE_NUMBER && c.line < 0 && covered > 0;
+    if (low) b.setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET);
     if (chosen(Part.COLOUR) || chosen(Part.BACKGROUND)) {
       SpannableString s = new SpannableString(c.text);
       if (chosen(Part.COLOUR)) for (Object o : s.getSpans(0, s.length(), ForegroundColorSpan.class)) s.removeSpan(o);
@@ -154,7 +164,8 @@ final class Look {
     boolean placed = c.lineType == Cue.LINE_TYPE_FRACTION && c.lineAnchor == Cue.ANCHOR_TYPE_START && c.positionAnchor == Cue.ANCHOR_TYPE_START
         && c.line >= 0 && c.position >= 0 && c.size > 0 && c.bitmapHeight > 0;
     if (!placed) return c;
-    Box b = resize(new Box(c.position, c.line, c.size, c.bitmapHeight), percent() / 100f, height() - Part.HEIGHT.normal * 0.04f);
+    float chosen = height() - Part.HEIGHT.normal * 0.04f, raise = covered > 0 ? Math.max(chosen, covered) : chosen;
+    Box b = resize(new Box(c.position, c.line, c.size, c.bitmapHeight), percent() / 100f, raise);
     return c.buildUpon().setPosition(b.x).setLine(b.y, Cue.LINE_TYPE_FRACTION).setSize(b.width).setBitmapHeight(b.height).build();
   }
 

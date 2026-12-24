@@ -378,8 +378,11 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   }
 
   private void raiseSubtitles(int by) {
-    subtitles.setPadding(0, 0, 0, by);
-    styled.setTranslationY(-by);
+    int most = subtitles.getHeight();
+    boolean raise = by > 0 && most > 0;
+    styled.setTranslationY(raise ? -by : 0);
+    // Making the view smaller would shrink what is in it too.
+    if (look.cover(raise ? by / (float) most + 0.03f : 0)) restyle();
   }
 
   private void hideSoon() {
