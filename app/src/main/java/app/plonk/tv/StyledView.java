@@ -39,10 +39,14 @@ public final class StyledView extends View {
 
   public StyledView(Context c, AttributeSet a) { super(c, a); }
 
-  /** The time to draw for, in milliseconds, and how much larger than usual the text should be. */
-  void setUp(LongSupplier clock, float scale) {
-    this.clock = clock;
-    this.scale = scale;
+  /** The time to draw for, in milliseconds. */
+  void setClock(LongSupplier c) { clock = c; }
+
+  /** How much larger than usual the text should be. */
+  void setScale(float s) {
+    if (s == scale) return;
+    scale = s;
+    resize();
   }
 
   /** The video this covers exactly, or 0 if it covers something else. */

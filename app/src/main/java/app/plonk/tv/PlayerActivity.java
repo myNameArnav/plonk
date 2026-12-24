@@ -5,7 +5,6 @@ import FCast.V4.PlaybackState;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,7 +14,6 @@ import android.view.KeyEvent;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.WindowManager;
-import android.view.accessibility.CaptioningManager;
 import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.annotation.OptIn;
@@ -28,7 +26,6 @@ import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.ui.AspectRatioFrameLayout;
-import androidx.media3.ui.CaptionStyleCompat;
 import androidx.media3.ui.SubtitleView;
 import app.plonk.tv.fcast.Media;
 import java.text.DecimalFormat;
@@ -58,6 +55,8 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private StyledView styled;
   private Timeline timeline;
   private Menu menu;
+  private Look look;
+  private LookCard lookCard;
   private View next, question, timing, panel, header, error, cover, buffering;
   private ImageView flash;
   private TextView audio, subtitle, more, skip, offer;
@@ -97,16 +96,10 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     findViewById(R.id.art).setClipToOutline(true);
     audio = findViewById(R.id.audio);
     subtitle = findViewById(R.id.subtitle);
-    CaptioningManager captions = getSystemService(CaptioningManager.class);
-    float size = captions.isEnabled() ? captions.getFontScale() : 1;
-    styled.setUp(() -> shown == null ? 0 : shown.getCurrentPosition() - playback.timing.get(), size);
-    // Measured against the whole screen, or the text would shrink whenever the panel pushes it up.
-    subtitles.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * size, true);
-    if (captions.isEnabled()) {
-      subtitles.setUserDefaultStyle();
-    } else {
-      subtitles.setStyle(new CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null));
-    }
+    styled.setClock(() -> shown == null ? 0 : shown.getCurrentPosition() - playback.timing.get());
+    look = new Look(this);
+    lookCard = new LookCard(this, look, this::restyle);
+    restyle();
     skip = findViewById(R.id.skip);
     offer = findViewById(R.id.offer);
     skip.setOnClickListener(v -> skipChapter());
@@ -140,7 +133,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     shown = playback.exo;
     shown.addListener(this);
     menu.hide();
-    timing.setVisibility(View.GONE);
+    hideCards();
     playback.show(this, surface);
     artwork();
     onVideoSizeChanged(shown.getVideoSize());
@@ -211,8 +204,21 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       if (line == null) plain.add(c);
       else lines.add(line);
     }
+    if (!look.keepsStyles()) {
+      plain.addAll(StyledText.plain(lines));
+      lines.clear();
+    }
+    if (lookCard.wantsExample() && plain.isEmpty()) plain.add(new Cue.Builder().setText(getString(R.string.look_example)).build());
+    plain.replaceAll(look::fit);
     subtitles.setCues(plain);
     styled.show(lines);
+  }
+
+  /** Shows the subtitles as they should look from now on. */
+  private void restyle() {
+    look.apply(subtitles);
+    styled.setScale(look.size());
+    if (shown != null) onCues(shown.getCurrentCues());
   }
 
   @Override public void onMediaItemTransition(androidx.media3.common.MediaItem item, int reason) {
@@ -220,7 +226,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     cover.setAlpha(1);
     cover.setVisibility(View.VISIBLE);
     target = -1;
-    timing.setVisibility(View.GONE);
+    hideCards();
     artwork();
     showPanel();
   }
@@ -326,7 +332,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     error.setVisibility(f == null ? View.GONE : View.VISIBLE);
     if (f == null) return;
     menu.hide();
-    timing.setVisibility(View.GONE);
+    hideCards();
     hidePanel();
     String format = f.format() == null ? "" : TrackNames.codec(f.format());
     // Trying again can't help when the TV has no decoder for it.
@@ -350,7 +356,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     text(R.id.question_title, getString(sleep ? R.string.sleep_title : R.string.watching_title));
     text(R.id.question_help, getString(sleep ? R.string.sleep_help : R.string.watching_help));
     menu.hide();
-    timing.setVisibility(View.GONE);
+    hideCards();
     hidePanel();
     findViewById(R.id.keep).requestFocus();
   }
@@ -358,7 +364,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   // The panel
 
   private void showPanel() {
-    if (menu.isOpen() || timingOpen() || playback.question != null) return;
+    if (menu.isOpen() || cardOpen() || playback.question != null) return;
     if (panel.getVisibility() != View.VISIBLE) {
       panel.setVisibility(View.VISIBLE);
       panel.setAlpha(0);
@@ -447,7 +453,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       skip.setVisibility(c == null ? View.GONE : View.VISIBLE);
       focusOrder();
     }
-    boolean show = c != null && now - skippableAt < OFFER_MS && !panelShown() && !menu.isOpen() && !timingOpen() && playback.question == null;
+    boolean show = c != null && now - skippableAt < OFFER_MS && !panelShown() && !menu.isOpen() && !cardOpen() && playback.question == null;
     if (show == (offer.getVisibility() == View.VISIBLE)) return;
     offer.setVisibility(show ? View.VISIBLE : View.GONE);
     if (show) offer.requestFocus();
@@ -458,7 +464,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (shown == null) return;
     Media m = playback.next(), current = playback.current();
     boolean show = false;
-    if (m != null && current != nextClosed && playback.length() >= NEXT_MIN_MS && !music() && target < 0 && playback.failure == null && playback.question == null && !panelShown() && !menu.isOpen() && !timingOpen()) {
+    if (m != null && current != nextClosed && playback.length() >= NEXT_MIN_MS && !music() && target < 0 && playback.failure == null && playback.question == null && !panelShown() && !menu.isOpen() && !cardOpen()) {
       long credits = Chapter.closing(playback.chapters());
       show = playback.remaining() <= NEXT_MS || credits > shown.getDuration() / 2 && playback.position() >= credits;
     }
@@ -519,7 +525,11 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (tracks.isEmpty()) return;
     boolean text = type == MediaTrackType.Subtitle;
     menu.start(getString(text ? R.string.subtitles : R.string.audio), null);
-    if (text && tracks.stream().anyMatch(c -> c.selected() && c.supported())) menu.addLink(getString(R.string.timing), timingName(), false, this::openTiming);
+    if (text) for (Playback.Choice c : tracks) if (c.selected() && c.supported()) {
+      menu.addLink(getString(R.string.timing), timingName(), false, this::openTiming);
+      menu.addLink(getString(R.string.look), look.name(Look.Part.SIZE), false, () -> openLook(Look.kind(c.format())));
+      break;
+    }
     if (text) menu.add(getString(R.string.off), "", tracks.stream().noneMatch(c -> c.selected() && c.supported()), () -> playback.turnOff(type));
     for (int i = 0; i < tracks.size(); i++) {
       Playback.Choice c = tracks.get(i);
@@ -533,6 +543,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   /** The menu takes the panel's place. */
   private void openMenu(View from) {
     menuFrom = from;
+    hideCards();
     main.removeCallbacks(hide);
     panel.animate().alpha(0).setDuration(120).withEndAction(null);
     menu.show();
@@ -555,12 +566,6 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     playback.play();
   }
 
-  private void closeTiming() {
-    timing.setVisibility(View.GONE);
-    subtitle.requestFocus();
-    showPanel();
-  }
-
   private void moveTiming(int direction, int repeats) {
     long by = repeats < 10 ? 100 : 500;
     playback.timing.set(Math.max(-MAX_TIMING_MS, Math.min(MAX_TIMING_MS, playback.timing.get() + direction * by)));
@@ -573,6 +578,29 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   }
 
   private boolean timingOpen() { return timing.getVisibility() == View.VISIBLE; }
+
+  // Subtitle size and style
+
+  private void openLook(Look.Kind kind) {
+    menu.hide();
+    hidePanel();
+    lookCard.open(kind);
+  }
+
+  // Both are cards over the video
+
+  private boolean cardOpen() { return timingOpen() || lookCard.isOpen(); }
+
+  private void hideCards() {
+    timing.setVisibility(View.GONE);
+    lookCard.hide();
+  }
+
+  private void closeCards() {
+    hideCards();
+    subtitle.requestFocus();
+    showPanel();
+  }
 
   // Everything else there is to choose
 
@@ -665,9 +693,14 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     boolean left = key == KeyEvent.KEYCODE_DPAD_LEFT, right = key == KeyEvent.KEYCODE_DPAD_RIGHT;
     if (timingOpen()) {
       if (down && (left || right)) moveTiming(right ? 1 : -1, e.getRepeatCount());
-      else if (first && center) closeTiming();
+      else if (first && center) closeCards();
       boolean arrow = left || right || key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN;
       return arrow || center || super.dispatchKeyEvent(e);
+    }
+    if (lookCard.isOpen()) {
+      if (down && (left || right)) lookCard.change(right ? 1 : -1, !first);
+      else if (first && center && !lookCard.press()) closeCards();
+      return left || right || center || super.dispatchKeyEvent(e);
     }
     if (!panelShown() || timeline.isFocused()) {
       if (center) {
@@ -692,7 +725,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     else if (next.getVisibility() == View.VISIBLE) {
       nextClosed = playback.current();
       next();
-    } else if (timingOpen()) closeTiming();
+    } else if (cardOpen()) closeCards();
     else if (menu.isOpen()) menu.back();
     else if (panelShown() && shown != null && shown.isPlaying() && !playback.choices(MediaTrackType.Video).isEmpty()) hidePanel();
     else if (playback != null) playback.stop();
