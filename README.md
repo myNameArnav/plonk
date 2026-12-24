@@ -13,6 +13,7 @@ It speaks [FCast](https://fcast.org) version 4, an open protocol, so it isn't ti
 - Asks on the TV the first time a device wants to play something, then remembers it.
 - Turns the screen on and opens by itself, also after a restart. A TV in deep standby may need [Wake-on-LAN](docs/setup.md#when-the-tv-is-asleep) from the sending app.
 - Works with the TV's remote: pause, seek, choose audio and subtitles, and change the speed or picture size.
+- Lets you change the subtitles' size, height, font, colour, edge and background, and remembers it.
 - Shows subtitles for a moment when you skip back to hear something again.
 - Shows what is next in a queue, and stops when nobody seems to be watching or a sleep timer ends.
 - Offers to skip intros and recaps when the file or the app marks them, and shows chapters on the timeline.

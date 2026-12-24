@@ -20,6 +20,13 @@ Without it, videos only play while Plonk is open.
 | Next, Previous | Move through a queue, or through chapters |
 | Back | Hide the controls, then close the video |
 
+## How subtitles look
+
+With subtitles on, open the subtitle list and choose **Size and style**. Every change shows on the video at once, and is kept for all videos. What you don't change follows the TV's own caption settings, if they are on.
+
+- **Styled subtitles (ASS)** look as their author made them, and you can change their size. Set **Style** to **My choice** to use your own font, colours and height instead. Signs and song effects are then shown as plain text.
+- **Image subtitles (PGS)**, as on Blu-rays, are pictures. You can change their size and height, but not their font or colours.
+
 ## Skipping intros
 
 Plonk offers **Skip intro** when a part is marked as one. The mark comes from the app that sent the video, or from a chapter in the file with a name like "Intro", "Opening" or "Recap". It can't find intros in files without named chapters.

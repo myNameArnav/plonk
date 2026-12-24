@@ -45,6 +45,15 @@ public class StyledTextTest {
     assertArrayEquals(whole, StyledText.header(whole));
   }
 
+  private static StyledText.Line line(String text) { return new StyledText.Line(null, 0, 1000, "0,0,Default,,0,0,0,," + text); }
+
+  @Test public void leavesOutStyles() {
+    StyledText.Words w = StyledText.words(List.of(line("{\\i1}One,{\\i0} two\\Nthree"), line("{\\an8\\fs40}Shop"), line("{\\pos(10,20)}Open"),
+        line("{\\blur3}Four"), line("{\\bord2}Four"), line("{\\p1}m 0 0 l 10 10{\\p0}"), line("{\\fad(100,0)}")));
+    assertEquals("One, two\nthree\nFour", w.spoken());
+    assertEquals("Shop\nOpen", w.written());
+  }
+
   @Test public void picksOutFonts() {
     assertTrue(StyledText.isFont("A.TTF", "application/octet-stream"));
     assertTrue(StyledText.isFont("a", "application/x-truetype-font"));
