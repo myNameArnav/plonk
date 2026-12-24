@@ -96,6 +96,14 @@ final class TrackNames {
     return best;
   }
 
+  /** The places of these languages, with the TV's own first. A film can have dozens. */
+  static List<Integer> order(List<String> languages, String tv) {
+    List<Integer> own = new ArrayList<>(), others = new ArrayList<>();
+    for (int i = 0; i < languages.size(); i++) (same(languages.get(i), tv) ? own : others).add(i);
+    own.addAll(others);
+    return own;
+  }
+
   private static boolean unknown(String tag) { return tag == null || tag.equals("und"); }
 
   private static boolean same(String a, String b) { return !unknown(a) && !unknown(b) && a.split("-")[0].equals(b.split("-")[0]); }

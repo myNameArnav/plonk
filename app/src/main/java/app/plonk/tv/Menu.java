@@ -9,7 +9,7 @@ import android.widget.TextView;
 final class Menu {
   private final Activity activity;
   private final View card;
-  private final LinearLayout options;
+  private final LinearLayout pinned, options;
   private final Runnable closed;
   private Runnable back;
   private View chosen, first;
@@ -17,6 +17,7 @@ final class Menu {
   Menu(Activity a, Runnable closed) {
     activity = a;
     card = a.findViewById(R.id.menu);
+    pinned = a.findViewById(R.id.pinned);
     options = a.findViewById(R.id.options);
     this.closed = closed;
   }
@@ -27,6 +28,8 @@ final class Menu {
   void start(String title, Runnable back) {
     this.back = back;
     options.removeAllViews();
+    pinned.removeAllViews();
+    activity.findViewById(R.id.pinned_line).setVisibility(View.GONE);
     chosen = first = null;
     activity.<TextView>findViewById(R.id.menu_title).setText(title);
   }
@@ -56,6 +59,16 @@ final class Menu {
     if (first == null) first = v;
     if (from) chosen = v;
     v.setOnClickListener(x -> open.run());
+  }
+
+  /** Like {@link #addLink}, but above the list, where it stays in view however long the list is. */
+  void pin(String title, String value, Runnable open) {
+    View v = activity.getLayoutInflater().inflate(R.layout.look_row, pinned, false);
+    v.<TextView>findViewById(R.id.look_title).setText(title);
+    v.<TextView>findViewById(R.id.look_value).setText(value);
+    v.setOnClickListener(x -> open.run());
+    pinned.addView(v);
+    activity.findViewById(R.id.pinned_line).setVisibility(View.VISIBLE);
   }
 
   private View row(String title, String detail) {

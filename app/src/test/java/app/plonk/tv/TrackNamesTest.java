@@ -43,6 +43,11 @@ public class TrackNamesTest {
     assertEquals(-1, TrackNames.transcript(List.of(signs, french), "en", "en"));
   }
 
+  @Test public void putsTheOwnLanguageFirst() {
+    assertEquals(List.of(1, 3, 0, 2, 4), TrackNames.order(java.util.Arrays.asList("ar", "en", "fr", "en-GB", null), "en"));
+    assertEquals(List.of(0, 1), TrackNames.order(List.of("ar", "en"), "de"));
+  }
+
   @Test public void goesBackFurtherAfterALongerBreak() {
     assertEquals(0, Playback.rewind(59_000));
     assertEquals(5000, Playback.rewind(60_000));
