@@ -50,6 +50,8 @@
   <LinearLayout android:id="@+id/menu" android:layout_width="380dp" android:layout_height="wrap_content" android:layout_gravity="end|bottom" android:layout_margin="36dp" android:orientation="vertical" android:background="@drawable/card"
       android:padding="12dp" android:visibility="gone">
     <TextView android:id="@+id/menu_title" style="@style/Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="22sp" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp"/>
+    <LinearLayout android:id="@+id/pinned" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
+    <View android:id="@+id/pinned_line" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginTop="6dp" android:layout_marginBottom="6dp" android:background="@color/control" android:visibility="gone"/>
     <ScrollView android:id="@+id/options_scroll" android:requiresFadingEdge="vertical" android:fadingEdgeLength="40dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:scrollbars="none">
       <LinearLayout android:id="@+id/options" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
     </ScrollView>

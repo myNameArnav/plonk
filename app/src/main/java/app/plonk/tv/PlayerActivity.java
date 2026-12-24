@@ -529,12 +529,14 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     boolean text = type == MediaTrackType.Subtitle;
     menu.start(getString(text ? R.string.subtitles : R.string.audio), null);
     if (text) for (Playback.Choice c : tracks) if (c.selected() && c.supported()) {
-      menu.addLink(getString(R.string.timing), timingName(), false, this::openTiming);
-      menu.addLink(getString(R.string.look), look.name(Look.Part.SIZE), false, () -> openLook(Look.kind(c.format())));
+      menu.pin(getString(R.string.timing), timingName(), this::openTiming);
+      menu.pin(getString(R.string.look), look.name(Look.Part.SIZE), () -> openLook(Look.kind(c.format())));
       break;
     }
     if (text) menu.add(getString(R.string.off), "", tracks.stream().noneMatch(c -> c.selected() && c.supported()), () -> playback.turnOff(type));
-    for (int i = 0; i < tracks.size(); i++) {
+    List<String> languages = new ArrayList<>();
+    for (Playback.Choice c : tracks) languages.add(c.format().language);
+    for (int i : TrackNames.order(languages, Locale.getDefault().getLanguage())) {
       Playback.Choice c = tracks.get(i);
       String detail = TrackNames.detail(this, tracks, i);
       menu.add(TrackNames.title(this, c.format(), i), c.supported() ? detail : TrackNames.join(detail, getString(R.string.unsupported)),
@@ -549,6 +551,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     hideCards();
     main.removeCallbacks(hide);
     panel.animate().alpha(0).setDuration(120).withEndAction(null);
+    raiseSubtitles(0);
     menu.show();
   }
 
