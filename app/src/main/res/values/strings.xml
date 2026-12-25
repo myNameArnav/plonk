@@ -48,10 +48,10 @@
   <string name="skipped_recap">Recap skipped. OK goes back to it</string>
   <string name="skipped_credits">Credits skipped. OK goes back to them</string>
   <string name="skips">Skip intros automatically</string>
-  <string name="skips_help">Also recaps, and credits with more to see after them</string>
+  <string name="skips_help">Also recaps and mid-film credits</string>
   <string name="sound">Sound</string>
   <string name="night">Night mode</string>
-  <string name="night_help">Loud scenes get quieter, and quiet ones louder</string>
+  <string name="night_help">Softens loud scenes and lifts quiet ones</string>
   <string name="voices">Clearer voices</string>
   <string name="voices_help">Speech stands out from music and effects</string>
   <string name="sound_fixed">The TV can’t decode this sound, only pass it on</string>
