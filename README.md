@@ -19,6 +19,7 @@ It speaks [FCast](https://fcast.org) version 4, an open protocol, so it isn't ti
 - Shows subtitles for a moment when you skip back to hear something again.
 - Shows what is next in a queue, and stops when nobody seems to be watching or a sleep timer ends.
 - Offers to skip intros and recaps when the file or the app marks them, or skips them by itself, and shows chapters on the timeline.
+- Can skip end credits too, when something is next in the queue.
 
 If the TV can't decode a video, Plonk says so and tells the sending app, which can then convert it.
 
