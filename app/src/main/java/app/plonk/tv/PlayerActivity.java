@@ -78,6 +78,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private final Set<Chapter> done = new HashSet<>();
   /** Where someone last went by hand, or -1. */
   private long wentTo = -1;
+  private final EndCredits endCredits = new EndCredits();
   private boolean infoShown;
   private Media artFor;
   private boolean artIsCover;
@@ -421,6 +422,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private void clock() {
     main.removeCallbacks(clock);
     if (panelShown()) times();
+    leaveCredits();
     offer();
     next();
     info();
@@ -505,6 +507,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     done.clear();
     skipped = null;
     wentTo = -1;
+    endCredits.reset();
   }
 
   /** OK on what is offered over the picture: skips a part, or goes back to one that was skipped. */
@@ -519,14 +522,27 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     offer();
   }
 
+  /** Where the closing credits begin, or -1. Ones in the first half are more likely a mistake. */
+  private long credits() {
+    long start = Chapter.closing(playback.chapters());
+    return start > shown.getDuration() / 2 ? start : -1;
+  }
+
+  /** Goes on to the next in the queue in place of playing the closing credits, for someone who has such parts skipped. */
+  private void leaveCredits() {
+    if (shown == null || !endCredits.reached(playback.position(), credits(), wentTo)) return;
+    // Someone in a menu is busy with this video.
+    if (playback.settings.skips() && playback.next() != null && playback.current() != nextClosed && shown.isPlaying() && target < 0 && !music() && !menu.isOpen() && !cardOpen()) playback.moveOn();
+  }
+
   /** Shows what comes next in the queue when the credits start, or shortly before the end. */
   private void next() {
     if (shown == null) return;
     Media m = playback.next(), current = playback.current();
     boolean show = false;
     if (m != null && current != nextClosed && playback.length() >= NEXT_MIN_MS && !music() && target < 0 && playback.failure == null && playback.question == null && !panelShown() && !menu.isOpen() && !cardOpen()) {
-      long credits = Chapter.closing(playback.chapters());
-      show = playback.remaining() <= NEXT_MS || credits > shown.getDuration() / 2 && playback.position() >= credits;
+      long credits = credits();
+      show = playback.remaining() <= NEXT_MS || credits >= 0 && playback.position() >= credits;
     }
     if (show) {
       long seconds = (long) Math.ceil(playback.remaining() / 1000.0);

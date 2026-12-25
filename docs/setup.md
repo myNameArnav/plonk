@@ -40,11 +40,14 @@ Plonk starts each video with the audio and subtitle languages you last chose on 
 
 To change the sound, Plonk has to decode it. If your soundbar or receiver normally gets Dolby or DTS as it is, it gets ordinary sound while one of these is on.
 
-## Skipping intros
+## Skipping intros and credits
 
 Plonk offers **Skip intro** when a part is marked as one. The mark comes from the app that sent the video, or from a chapter in the file with a name like "Intro", "Opening" or "Recap". It can't find intros in files without named chapters.
 
-Turn on **More → Skip intros automatically** to skip them without asking, along with recaps, and credits that have more of the film after them. Press OK in the first seconds to go back. Plonk skips each part once, so you can still go back and watch it.
+Turn on **More → Auto-skip intros and credits** to skip these without asking:
+
+- **Intros, recaps and credits with more of the film after them.** Press OK in the first seconds to go back. Plonk skips each part once, so you can still go back and watch it.
+- **End credits, when something is next in the queue.** The next video starts right away, and with it anything after the credits, such as a preview, is skipped. OK doesn't go back to them. They play as usual if nothing is next, if the app doesn't want its queue to go on by itself, or if the sleep timer stops at the end of the video. They also play if you go to them yourself.
 
 ## Stopping by itself
 

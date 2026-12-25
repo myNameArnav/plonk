@@ -94,6 +94,8 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   Failure failure;
   boolean subtitleFailed;
   Question question;
+  /** An app replaced the queue while it was asked whether anyone is watching. It is asked again once the new one plays, or the app would think that it failed. */
+  private boolean askAgain;
   /** When the sleep timer ends, on the clock of {@link SystemClock#elapsedRealtime}, or 0. It stays set when something else is played. */
   private long sleepAt;
   /** Stop at the end of this item instead. */
@@ -138,7 +140,9 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   // Requests from senders
 
   @Override public void load(Media.Playlist p) {
-    touched();
+    long now = SystemClock.elapsedRealtime();
+    boolean asking = (askAgain || question == Question.STILL_WATCHING) && attention.follows(now);
+    attention.loaded(now);
     answered();
     sleepAtEnd = false;
     if (exo == null) create();
@@ -169,6 +173,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     limit(items.get(p.start()));
     exo.prepare();
     exo.play();
+    askAgain = asking;
     service.show(PlayerActivity.class);
     update();
   }
@@ -205,7 +210,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   }
 
   private void apply(Media m, boolean fresh) {
-    if (m.volume() != null) setVolume(m.volume());
+    if (m.volume() != null) changeVolume(m.volume());
     if (m.speed() != null || fresh) setSpeed(m.speed() == null ? 1 : m.speed());
   }
 
@@ -242,9 +247,18 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     if (sleepAtEnd) {
       stop();
     } else if (next < items.size()) {
-      exo.seekTo(next, items.get(next).startMs());
-      movedOn();
+      moveOn();
     }
+  }
+
+  /** Goes to the next item before the end of this one, without anyone having asked. */
+  void moveOn() {
+    int next = exo.getCurrentMediaItemIndex() + 1;
+    // Lets a sender save where this one was left.
+    progress(true);
+    // Going there drops the tracks, which tell whether this is music.
+    movedOn();
+    exo.seekTo(next, items.get(next).startMs());
   }
 
   /** How long this item plays in all, or C.TIME_UNSET. */
@@ -279,7 +293,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   static long rewind(long away) { return away < 60_000 ? 0 : away < 600_000 ? 5000 : 10_000; }
 
   @Override public void pause() throws Refused {
-    touched();
+    asked();
     loaded().pause();
   }
 
@@ -295,14 +309,18 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
 
   /** This is relative to the TV's own volume, so a sender can't make the TV louder than it was set to. */
   @Override public void setVolume(float v) {
-    touched();
+    asked();
+    changeVolume(v);
+  }
+
+  private void changeVolume(float v) {
     volume = v;
     if (exo != null) exo.setVolume(v);
     receiver.broadcast(Messages.volume(v));
   }
 
   @Override public void selectTrack(int type, Long id) throws Refused {
-    touched();
+    asked();
     loaded();
     if (type == MediaTrackType.Subtitle) sendersSubtitles = true;
     if (id == null) {
@@ -508,6 +526,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   @Override public void stop() {
     main.removeCallbacks(hidden);
     answered();
+    askAgain = false;
     sleepAtEnd = false;
     if (exo == null) return;
     // Lets a sender save where the film was left.
@@ -523,7 +542,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     items.clear();
     choices = List.of();
     failure = null;
-    if (volume != 1) setVolume(1);
+    if (volume != 1) changeVolume(1);
     update();
     if (screen != null) screen.close();
   }
@@ -540,7 +559,13 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   // Stopping by itself
 
   /** Someone is there. */
-  void touched() { attention.touched(SystemClock.elapsedRealtime()); }
+  void touched() {
+    askAgain = false;
+    attention.touched(SystemClock.elapsedRealtime());
+  }
+
+  /** An app asked for something it may also do when the queue moved on and nobody is there. */
+  private void asked() { attention.asked(SystemClock.elapsedRealtime()); }
 
   private void ask(Question q) {
     if (exo == null || failure != null) return;
@@ -699,7 +724,12 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     }
   }
 
-  @Override public void onIsPlayingChanged(boolean playing) { countDown(playing); }
+  @Override public void onIsPlayingChanged(boolean playing) {
+    countDown(playing);
+    if (!playing || !askAgain) return;
+    askAgain = false;
+    main.post(() -> ask(Question.STILL_WATCHING));
+  }
 
   @Override public void onMediaItemTransition(MediaItem item, int reason) {
     if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED || item == null || !queue) return;

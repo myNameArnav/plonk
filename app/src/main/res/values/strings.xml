@@ -47,8 +47,8 @@
   <string name="skipped_intro">Intro skipped. OK goes back to it</string>
   <string name="skipped_recap">Recap skipped. OK goes back to it</string>
   <string name="skipped_credits">Credits skipped. OK goes back to them</string>
-  <string name="skips">Skip intros automatically</string>
-  <string name="skips_help">Also recaps and mid-film credits</string>
+  <string name="skips">Auto-skip intros and credits</string>
+  <string name="skips_help">Also recaps. End credits if something’s next</string>
   <string name="sound">Sound</string>
   <string name="night">Night mode</string>
   <string name="night_help">Softens loud scenes and lifts quiet ones</string>
