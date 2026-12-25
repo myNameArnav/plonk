@@ -44,6 +44,37 @@
   <string name="skip_intro">Skip intro</string>
   <string name="skip_recap">Skip recap</string>
   <string name="skip_credits">Skip credits</string>
+  <string name="skipped_intro">Intro skipped. OK goes back to it</string>
+  <string name="skipped_recap">Recap skipped. OK goes back to it</string>
+  <string name="skipped_credits">Credits skipped. OK goes back to them</string>
+  <string name="skips">Skip intros automatically</string>
+  <string name="skips_help">Also recaps, and credits with more to see after them</string>
+  <string name="sound">Sound</string>
+  <string name="night">Night mode</string>
+  <string name="night_help">Loud scenes get quieter, and quiet ones louder</string>
+  <string name="voices">Clearer voices</string>
+  <string name="voices_help">Speech stands out from music and effects</string>
+  <string name="sound_fixed">The TV can’t decode this sound, only pass it on</string>
+  <string name="info">Playback info</string>
+  <string name="info_help">For when a video isn’t smooth</string>
+  <string name="info_picture">Picture</string>
+  <string name="info_decoder">Decoder</string>
+  <string name="info_frames">Frames</string>
+  <string name="info_rate">%1$s fps</string>
+  <string name="info_shown">%1$s shown a second</string>
+  <plurals name="info_dropped">
+    <item quantity="one">%1$d dropped</item>
+    <item quantity="other">%1$d dropped</item>
+  </plurals>
+  <string name="info_undecoded">passed on undecoded</string>
+  <string name="info_buffer">Loaded</string>
+  <string name="info_ahead">%1$d s ahead</string>
+  <plurals name="info_waits">
+    <item quantity="one">waited %1$d time</item>
+    <item quantity="other">waited %1$d times</item>
+  </plurals>
+  <string name="info_network">Network</string>
+  <string name="info_speed">%1$s Mbit/s</string>
   <string name="more">More</string>
   <string name="chapters">Chapters</string>
   <string name="chapter_number">Chapter %1$d</string>

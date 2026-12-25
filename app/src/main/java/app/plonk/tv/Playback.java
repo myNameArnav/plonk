@@ -4,6 +4,7 @@ import FCast.V4.ErrorKind;
 import FCast.V4.MediaTrackType;
 import FCast.V4.PlaybackState;
 import android.app.ActivityManager;
+import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -28,6 +29,7 @@ import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlaybackException;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.MediaSource;
@@ -78,6 +80,15 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   private final List<Media> items = new ArrayList<>();
   /** For subtitles that don't match the sound. It belongs to one file, so the next one starts without it. */
   final ShiftedText timing;
+  final Settings settings;
+  final Stats stats = new Stats();
+  private final Sound sound = new Sound();
+  /** The sound is being taken up again, and for a moment there is none. */
+  private boolean resounding;
+  /** Whether the sender chose the subtitles, so that ours don't matter. */
+  private boolean sendersSubtitles;
+  /** The item whose subtitles have been compared with what someone usually wants. */
+  private Media compared;
   Receiver receiver;
   ExoPlayer exo;
   Failure failure;
@@ -117,7 +128,10 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
 
   Playback(ReceiverService service) {
     this.service = service;
-    timing = new ShiftedText(service);
+    settings = new Settings(service);
+    timing = new ShiftedText(service) {
+      @Override protected AudioSink buildAudioSink(Context c, boolean floats, boolean speeds) { return sound.sink(c, floats, speeds); }
+    };
     timing.setEnableDecoderFallback(true);
   }
 
@@ -145,7 +159,11 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     List<MediaItem> list = new ArrayList<>();
     for (Media m : items) list.add(item(m));
     exo.setPauseAtEndOfMediaItems(!autoplay);
-    exo.setTrackSelectionParameters(TrackSelectionParameters.DEFAULT);
+    exo.setTrackSelectionParameters(settings.start());
+    sendersSubtitles = resounding = false;
+    compared = null;
+    stats.reset();
+    sound.set(settings.night(), settings.voices());
     exo.setMediaItems(list, p.start(), items.get(p.start()).startMs());
     apply(items.get(p.start()), true);
     limit(items.get(p.start()));
@@ -168,6 +186,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
         .build();
     exo.setVolume(volume);
     exo.addListener(this);
+    exo.addAnalyticsListener(stats);
     main.post(tick);
   }
 
@@ -285,6 +304,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   @Override public void selectTrack(int type, Long id) throws Refused {
     touched();
     loaded();
+    if (type == MediaTrackType.Subtitle) sendersSubtitles = true;
     if (id == null) {
       turnOff(type);
       return;
@@ -294,6 +314,50 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
       return;
     }
     throw new Refused(ErrorKind.ResourceNotFound);
+  }
+
+  /** Someone at the TV chose this, so other videos start with the same language. */
+  void pick(Choice c) {
+    if (c.type == MediaTrackType.Audio) {
+      settings.audio(c.format.language);
+    } else {
+      settings.subtitles(TrackNames.text(c.format));
+      sendersSubtitles = false;
+    }
+    select(c);
+  }
+
+  /** Someone at the TV turned the subtitles off, and other videos start without them too. */
+  void noSubtitles() {
+    settings.noSubtitles(choices(MediaTrackType.Subtitle).stream().anyMatch(c -> c.selected && (c.format.selectionFlags & C.SELECTION_FLAG_FORCED) != 0));
+    turnOff(MediaTrackType.Subtitle);
+  }
+
+  /** The player goes by language alone, and may have picked the one that only translates signs. */
+  private void compare(List<Choice> found) {
+    if (found.isEmpty() || compared == current()) return;
+    compared = current();
+    TrackNames.Text usual = settings.subtitles();
+    if (usual == null || sendersSubtitles || wanted != null || exo.getTrackSelectionParameters().disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) return;
+    List<Choice> all = choices(MediaTrackType.Subtitle);
+    all.removeIf(c -> !c.supported);
+    int best = TrackNames.like(all.stream().map(c -> TrackNames.text(c.format)).collect(Collectors.toList()), usual);
+    if (best < 0 || all.get(best).selected) return;
+    // Not from inside the player's own callback.
+    main.post(() -> { if (exo != null && choices == found && !sendersSubtitles) select(all.get(best)); });
+  }
+
+  /** Night mode and clearer voices are for films. */
+  void applySound() {
+    boolean was = sound.changes(), film = choices(MediaTrackType.Audio).isEmpty() || !choices(MediaTrackType.Video).isEmpty();
+    sound.set(film && settings.night(), film && settings.voices());
+    if (exo == null || was == sound.changes() || !(was ? sound.direct() : stats.undecoded)) return;
+    // The player only decides at the start of a track whether to decode it.
+    TrackSelectionParameters now = exo.getTrackSelectionParameters();
+    if (now.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO)) return;
+    resounding = true;
+    exo.setTrackSelectionParameters(now.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build());
+    exo.setTrackSelectionParameters(now);
   }
 
   void turnOff(int type) {
@@ -366,7 +430,11 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
         return;
       }
       String id = "added-" + ++subtitles;
-      if (select) wanted = id;
+      if (select) {
+        wanted = id;
+        sendersSubtitles = true;
+      }
+      compared = null;
       int index = exo.getCurrentMediaItemIndex();
       long position = exo.getCurrentPosition();
       List<MediaItem> list = new ArrayList<>();
@@ -638,6 +706,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
     receiver.broadcast(Messages.queueSelected(index));
     playedAt = 0;
     timing.set(0);
+    stats.reset();
     endPeek();
     apply(m, false);
     limit(m);
@@ -674,8 +743,11 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
       for (int i = 0; i < n; i++)
         found.add(new Choice(id++, type, g, i, g.getTrackFormat(i), g.isTrackSupported(i, true), !hidden && (n == 1 ? g.isSelected() : g.isTrackSelected(i))));
     }
+    if (resounding && found.stream().anyMatch(c -> c.type == MediaTrackType.Audio) && found.stream().noneMatch(c -> c.type == MediaTrackType.Audio && c.selected)) return;
+    resounding = false;
     if (found.equals(choices)) return;
     choices = found;
+    if (!found.isEmpty()) applySound();
     // Without this the player would go on with only the sound, and the sender would think all is well.
     List<Choice> video = choices(MediaTrackType.Video);
     if (failure == null && !video.isEmpty() && video.stream().noneMatch(Choice::supported)) {
@@ -694,6 +766,7 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
       main.post(() -> { if (exo != null && choices == found) select(c); });
       break;
     }
+    compare(found);
   }
 
   private List<byte[]> trackMessages() {

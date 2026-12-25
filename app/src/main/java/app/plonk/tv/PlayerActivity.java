@@ -31,14 +31,16 @@ import app.plonk.tv.fcast.Media;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /** The video, and the controls for the TV's remote. */
 @OptIn(markerClass = UnstableApi.class)
 public class PlayerActivity extends Activity implements Playback.Screen, Player.Listener {
-  private static final long HIDE_MS = 4000, SEEK_MS = 400, OFFER_MS = 10_000, MAX_TIMING_MS = 30_000;
+  private static final long HIDE_MS = 4000, SEEK_MS = 400, OFFER_MS = 10_000, UNDO_MS = 8000, MAX_TIMING_MS = 30_000;
   /** Going back this far is to hear something again. */
   private static final long MAX_AGAIN_MS = 30_000;
   /** How long before the end the next in the queue is shown, and the shortest video it is done for. */
@@ -57,7 +59,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private Menu menu;
   private Look look;
   private LookCard lookCard;
-  private View next, question, timing, panel, header, error, cover, buffering;
+  private View next, question, timing, panel, header, error, cover, buffering, info;
   private ImageView flash;
   private TextView audio, subtitle, more, skip, offer;
   private View menuFrom;
@@ -69,6 +71,14 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   /** The part that can be skipped now, and since when. */
   private Chapter skippable;
   private long skippableAt;
+  /** The part that was skipped without asking, for as long as someone can go back to it. */
+  private Chapter skipped;
+  private long skippedAt;
+  /** Every part of this video that was, as someone who goes back to one wants to see it. */
+  private final Set<Chapter> done = new HashSet<>();
+  /** Where someone last went by hand, or -1. */
+  private long wentTo = -1;
+  private boolean infoShown;
   private Media artFor;
   private boolean artIsCover;
 
@@ -89,6 +99,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     findViewById(R.id.keep).setOnClickListener(v -> playback.play());
     findViewById(R.id.end).setOnClickListener(v -> playback.stop());
     error = findViewById(R.id.error);
+    info = findViewById(R.id.info);
     header = findViewById(R.id.header);
     cover = findViewById(R.id.cover);
     buffering = findViewById(R.id.buffering);
@@ -134,6 +145,8 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     shown.addListener(this);
     menu.hide();
     hideCards();
+    forgetSkips();
+    infoShown = false;
     playback.show(this, surface);
     artwork();
     onVideoSizeChanged(shown.getVideoSize());
@@ -227,8 +240,13 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     cover.setVisibility(View.VISIBLE);
     target = -1;
     hideCards();
+    forgetSkips();
     artwork();
     showPanel();
+  }
+
+  @Override public void onPositionDiscontinuity(Player.PositionInfo from, Player.PositionInfo to, int reason) {
+    if (reason == Player.DISCONTINUITY_REASON_SEEK) wentTo = to.positionMs;
   }
 
   @Override public void refresh() {
@@ -405,6 +423,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (panelShown()) times();
     offer();
     next();
+    info();
     playback.checkPeek();
     main.postDelayed(clock, 250);
   }
@@ -449,6 +468,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
           case CREDITS -> R.string.skip_credits;
           default -> R.string.skip_intro;
         });
+        skipped = null;
         skip.setText(label);
         offer.setText(label);
       }
@@ -456,10 +476,46 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       skip.setVisibility(c == null ? View.GONE : View.VISIBLE);
       focusOrder();
     }
-    boolean show = c != null && now - skippableAt < OFFER_MS && !panelShown() && !menu.isOpen() && !cardOpen() && playback.question == null;
+    if (c != null && skipsItself(c)) {
+      done.add(c);
+      skipped = c;
+      skippedAt = now;
+      offer.setText(getString(switch (c.kind()) {
+        case RECAP -> R.string.skipped_recap;
+        case CREDITS -> R.string.skipped_credits;
+        default -> R.string.skipped_intro;
+      }));
+      skipChapter();
+      return;
+    }
+    if (skipped != null && now - skippedAt > UNDO_MS) skipped = null;
+    boolean show = (skipped != null || c != null && now - skippableAt < OFFER_MS) && !panelShown() && !menu.isOpen() && !cardOpen() && playback.question == null;
     if (show == (offer.getVisibility() == View.VISIBLE)) return;
     offer.setVisibility(show ? View.VISIBLE : View.GONE);
     if (show) offer.requestFocus();
+  }
+
+  /** Whether to skip this without asking: the first time the film gets there by itself. */
+  private boolean skipsItself(Chapter c) {
+    return playback.settings.skips() && c.routine() && !done.contains(c) && !(wentTo >= c.start() && wentTo < c.end()) && shown.isPlaying() && shown.isCurrentMediaItemSeekable();
+  }
+
+  private void forgetSkips() {
+    done.clear();
+    skipped = null;
+    wentTo = -1;
+  }
+
+  /** OK on what is offered over the picture: skips a part, or goes back to one that was skipped. */
+  private void acceptOffer() {
+    if (skipped == null) {
+      skipChapter();
+      return;
+    }
+    Chapter back = skipped;
+    skipped = null;
+    shown.seekTo(back.start());
+    offer();
   }
 
   /** Shows what comes next in the queue when the credits start, or shortly before the end. */
@@ -496,6 +552,8 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
   private void skipChapter() {
     if (skippable == null) return;
     shown.seekTo(skippable.end());
+    // The part after it may be one to skip too.
+    wentTo = -1;
     offer();
   }
 
@@ -533,14 +591,14 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       menu.pin(getString(R.string.look), look.name(Look.Part.SIZE), () -> openLook(Look.kind(c.format())));
       break;
     }
-    if (text) menu.add(getString(R.string.off), "", tracks.stream().noneMatch(c -> c.selected() && c.supported()), () -> playback.turnOff(type));
+    if (text) menu.add(getString(R.string.off), "", tracks.stream().noneMatch(c -> c.selected() && c.supported()), playback::noSubtitles);
     List<String> languages = new ArrayList<>();
     for (Playback.Choice c : tracks) languages.add(c.format().language);
     for (int i : TrackNames.order(languages, Locale.getDefault().getLanguage())) {
       Playback.Choice c = tracks.get(i);
       String detail = TrackNames.detail(this, tracks, i);
       menu.add(TrackNames.title(this, c.format(), i), c.supported() ? detail : TrackNames.join(detail, getString(R.string.unsupported)),
-          c.selected(), c.supported() ? () -> playback.select(c) : null);
+          c.selected(), c.supported() ? () -> playback.pick(c) : null);
     }
     openMenu(from);
   }
@@ -616,8 +674,64 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (!playback.chapters().isEmpty()) menu.addLink(getString(R.string.chapters), chapterName(Chapter.at(playback.chapters(), playback.position())), from == R.string.chapters, this::openChapters);
     menu.addLink(getString(R.string.speed), speedName(shown.getPlaybackParameters().speed), from == R.string.speed, this::openSpeeds);
     if (!fitsScreen()) menu.addLink(getString(R.string.picture), getString(pictureName(playback.picture)), from == R.string.picture, this::openPicture);
+    if (!music()) menu.addLink(getString(R.string.sound), soundName(), from == R.string.sound, this::openSound);
     menu.addLink(getString(R.string.sleep), sleepName(), from == R.string.sleep, this::openSleep);
+    if (!music()) menu.addSwitch(getString(R.string.skips), getString(R.string.skips_help), playback.settings.skips(), playback.settings::skips);
+    menu.addSwitch(getString(R.string.info), getString(R.string.info_help), infoShown, on -> {
+      infoShown = on;
+      info();
+    });
     openMenu(more);
+  }
+
+  private void openSound() {
+    menu.start(getString(R.string.sound), () -> openMore(R.string.sound));
+    boolean can = playback.choices(MediaTrackType.Audio).stream().noneMatch(c -> c.selected() && !Sound.decodes(c.format()));
+    menu.addSwitch(getString(R.string.night), getString(can ? R.string.night_help : R.string.sound_fixed), playback.settings.night(), !can ? null : on -> {
+      playback.settings.night(on);
+      playback.applySound();
+    });
+    menu.addSwitch(getString(R.string.voices), getString(can ? R.string.voices_help : R.string.sound_fixed), playback.settings.voices(), !can ? null : on -> {
+      playback.settings.voices(on);
+      playback.applySound();
+    });
+    menu.show();
+  }
+
+  private String soundName() {
+    String name = TrackNames.join(playback.settings.night() ? getString(R.string.night) : null, playback.settings.voices() ? getString(R.string.voices) : null);
+    return name.isEmpty() ? getString(R.string.normal) : name;
+  }
+
+  // Playback info
+
+  private void info() {
+    boolean show = infoShown && shown != null && playback.failure == null && playback.question == null && !cardOpen();
+    info.setVisibility(show ? View.VISIBLE : View.GONE);
+    if (!show) return;
+    Stats s = playback.stats;
+    s.measure(playback.exo);
+    List<String[]> rows = new ArrayList<>();
+    Format picture = playback.exo.getVideoFormat(), sound = playback.exo.getAudioFormat();
+    if (picture != null && !music()) {
+      rows.add(new String[] {getString(R.string.info_picture), TrackNames.pictureFacts(this, picture)});
+      if (s.decoder != null) rows.add(new String[] {getString(R.string.info_decoder), s.decoder});
+      int dropped = Stats.dropped(playback.exo);
+      rows.add(new String[] {getString(R.string.info_frames), TrackNames.join(s.shown > 0 ? getString(R.string.info_shown, new DecimalFormat("0.0").format(s.shown)) : null,
+          getResources().getQuantityString(R.plurals.info_dropped, dropped, dropped))});
+    }
+    if (sound != null) rows.add(new String[] {getString(R.string.audio), TrackNames.join(TrackNames.soundFacts(this, sound), s.undecoded ? getString(R.string.info_undecoded) : null, music() ? null : soundName())});
+    rows.add(new String[] {getString(R.string.info_buffer), TrackNames.join(getString(R.string.info_ahead, shown.getTotalBufferedDuration() / 1000),
+        getResources().getQuantityString(R.plurals.info_waits, s.waits, s.waits))});
+    if (s.speed > 0) rows.add(new String[] {getString(R.string.info_network), getString(R.string.info_speed, new DecimalFormat("0.#").format(s.speed / 1e6))});
+    StringBuilder names = new StringBuilder(), values = new StringBuilder();
+    for (String[] r : rows) {
+      String line = names.length() == 0 ? "" : "\n";
+      names.append(line).append(r[0]);
+      values.append(line).append(r[1]);
+    }
+    text(R.id.info_names, names.toString());
+    text(R.id.info_values, values.toString());
   }
 
   private void openChapters() {
@@ -711,7 +825,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (!panelShown() || timeline.isFocused()) {
       if (center) {
         if (first && next.getVisibility() == View.VISIBLE) playback.skip(1);
-        else if (first && !panelShown() && offer.getVisibility() == View.VISIBLE) skipChapter();
+        else if (first && !panelShown() && offer.getVisibility() == View.VISIBLE) acceptOffer();
         else if (first) toggle();
         return true;
       }

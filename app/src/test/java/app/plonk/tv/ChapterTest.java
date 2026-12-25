@@ -78,4 +78,13 @@ public class ChapterTest {
     assertEquals(0, Chapter.beside(all, 500, -1));
     assertEquals(-1, Chapter.beside(List.of(), 500, -1));
   }
+
+  @Test public void readsTheSendersLabel() {
+    List<Chapter> all = Chapter.tidy(List.of(new Chapter(0, -1, "", Kind.PLAIN, "Skip Intro"), new Chapter(MINUTE, -1, "", Kind.PLAIN, "Skip the recap"),
+        new Chapter(2 * MINUTE, -1, "", Kind.PLAIN, "Skip sponsor"), new Chapter(3 * MINUTE, -1, "Talk", Kind.PLAIN, null)), 4 * MINUTE);
+    assertEquals(Kind.INTRO, all.get(0).kind());
+    assertEquals(Kind.RECAP, all.get(1).kind());
+    assertTrue(all.get(0).routine());
+    assertFalse(all.get(2).routine());
+  }
 }
