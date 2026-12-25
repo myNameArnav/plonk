@@ -463,16 +463,12 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       skippable = c;
       skippableAt = now;
       if (c != null) {
-        String label = c.label() != null ? c.label() : getString(switch (c.kind()) {
+        skip.setText(c.label() != null ? c.label() : getString(switch (c.kind()) {
           case RECAP -> R.string.skip_recap;
           case CREDITS -> R.string.skip_credits;
           default -> R.string.skip_intro;
-        });
-        skip.setText(label);
-        if (!skipsItself(c)) {
-          skipped = null;
-          offer.setText(label);
-        }
+        }));
+        if (!skipsItself(c)) skipped = null;
       }
       if (c == null && skip.isFocused()) timeline.requestFocus();
       skip.setVisibility(c == null ? View.GONE : View.VISIBLE);
@@ -482,22 +478,19 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     if (c != null && skipsItself(c) && shown.isPlaying()) {
       done.add(c);
       // A recap right after the intro goes along with it, and OK goes back to where that began.
-      if (skipped != null && now - skippedAt < UNDO_MS && c.start() - skipped.end() < 1000) {
-        skipped = new Chapter(skipped.start(), c.end(), skipped.title(), skipped.kind(), skipped.label());
-      } else {
-        skipped = c;
-        offer.setText(getString(switch (c.kind()) {
-          case RECAP -> R.string.skipped_recap;
-          case CREDITS -> R.string.skipped_credits;
-          default -> R.string.skipped_intro;
-        }));
-      }
+      boolean along = skipped != null && now - skippedAt < UNDO_MS && c.start() - skipped.end() < 1000;
+      skipped = along ? new Chapter(skipped.start(), c.end(), skipped.title(), skipped.kind(), skipped.label()) : c;
       skippedAt = now;
       skipChapter();
       return;
     }
     if (skipped != null && now - skippedAt > UNDO_MS) skipped = null;
-    boolean show = (skipped != null || c != null && now - skippableAt < OFFER_MS) && !panelShown() && !menu.isOpen() && !cardOpen() && playback.question == null;
+    boolean show = (skipped != null || c != null && !skipsItself(c) && now - skippableAt < OFFER_MS) && !panelShown() && !menu.isOpen() && !cardOpen() && playback.question == null;
+    if (show) text(R.id.offer, skipped == null ? skip.getText().toString() : getString(switch (skipped.kind()) {
+      case RECAP -> R.string.skipped_recap;
+      case CREDITS -> R.string.skipped_credits;
+      default -> R.string.skipped_intro;
+    }));
     if (show == (offer.getVisibility() == View.VISIBLE)) return;
     offer.setVisibility(show ? View.VISIBLE : View.GONE);
     if (show) offer.requestFocus();
