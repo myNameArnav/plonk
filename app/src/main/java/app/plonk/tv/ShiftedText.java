@@ -13,7 +13,7 @@ import java.util.ArrayList;
 
 /** Can show subtitles earlier or later than the file says, by telling only their part of the player another time. */
 @OptIn(markerClass = UnstableApi.class)
-final class ShiftedText extends DefaultRenderersFactory {
+class ShiftedText extends DefaultRenderersFactory {
   /** How much later, in microseconds. The player reads it on its own thread. */
   private volatile long shiftUs;
 
