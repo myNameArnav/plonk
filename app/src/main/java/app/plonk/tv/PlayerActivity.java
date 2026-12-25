@@ -468,9 +468,11 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
           case CREDITS -> R.string.skip_credits;
           default -> R.string.skip_intro;
         });
-        skipped = null;
         skip.setText(label);
-        offer.setText(label);
+        if (!skipsItself(c)) {
+          skipped = null;
+          offer.setText(label);
+        }
       }
       if (c == null && skip.isFocused()) timeline.requestFocus();
       skip.setVisibility(c == null ? View.GONE : View.VISIBLE);
@@ -478,13 +480,18 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
     }
     if (c != null && skipsItself(c)) {
       done.add(c);
-      skipped = c;
+      // A recap right after the intro goes along with it, and OK goes back to where that began.
+      if (skipped != null && now - skippedAt < UNDO_MS && c.start() - skipped.end() < 1000) {
+        skipped = new Chapter(skipped.start(), c.end(), skipped.title(), skipped.kind(), skipped.label());
+      } else {
+        skipped = c;
+        offer.setText(getString(switch (c.kind()) {
+          case RECAP -> R.string.skipped_recap;
+          case CREDITS -> R.string.skipped_credits;
+          default -> R.string.skipped_intro;
+        }));
+      }
       skippedAt = now;
-      offer.setText(getString(switch (c.kind()) {
-        case RECAP -> R.string.skipped_recap;
-        case CREDITS -> R.string.skipped_credits;
-        default -> R.string.skipped_intro;
-      }));
       skipChapter();
       return;
     }
