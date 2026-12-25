@@ -478,7 +478,8 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
       skip.setVisibility(c == null ? View.GONE : View.VISIBLE);
       focusOrder();
     }
-    if (c != null && skipsItself(c)) {
+    // Right after going somewhere it still loads.
+    if (c != null && skipsItself(c) && shown.isPlaying()) {
       done.add(c);
       // A recap right after the intro goes along with it, and OK goes back to where that began.
       if (skipped != null && now - skippedAt < UNDO_MS && c.start() - skipped.end() < 1000) {
@@ -504,7 +505,7 @@ public class PlayerActivity extends Activity implements Playback.Screen, Player.
 
   /** Whether to skip this without asking: the first time the film gets there by itself. */
   private boolean skipsItself(Chapter c) {
-    return playback.settings.skips() && c.routine() && !done.contains(c) && !(wentTo >= c.start() && wentTo < c.end()) && shown.isPlaying() && shown.isCurrentMediaItemSeekable();
+    return playback.settings.skips() && c.routine() && !done.contains(c) && !(wentTo >= c.start() && wentTo < c.end()) && shown.isCurrentMediaItemSeekable();
   }
 
   private void forgetSkips() {
