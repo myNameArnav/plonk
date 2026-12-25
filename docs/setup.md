@@ -27,9 +27,24 @@ With subtitles on, open the subtitle list and choose **Size and style**. Every c
 - **Styled subtitles (ASS)** look as their author made them, and you can change their size. Set **Style** to **My choice** to use your own font, colours and height instead. Signs and song effects are then shown as plain text.
 - **Image subtitles (PGS)**, as on Blu-rays, are pictures. You can change their size and height, but not their font or colours.
 
+## Languages
+
+Plonk starts each video with the audio and subtitle languages you last chose on the TV, or without subtitles if you turned them off. Subtitles that only translate parts in another language still show, until you turn those off too. To go back to each film's own language, choose the first or main audio track of any film. What the sending app asks for goes first, and isn't remembered.
+
+## Sound
+
+**More → Sound** has two settings, kept for all videos. Music is left alone.
+
+- **Night mode** makes loud scenes quieter and quiet ones louder.
+- **Clearer voices** raises speech above music and effects. It works best with surround sound, where speech has its own channel.
+
+To change the sound, Plonk has to decode it. If your soundbar or receiver normally gets Dolby or DTS as it is, it gets ordinary sound while one of these is on.
+
 ## Skipping intros
 
 Plonk offers **Skip intro** when a part is marked as one. The mark comes from the app that sent the video, or from a chapter in the file with a name like "Intro", "Opening" or "Recap". It can't find intros in files without named chapters.
+
+Turn on **More → Skip intros automatically** to skip them without asking, along with recaps, and credits that have more of the film after them. Press OK in the first seconds to go back. Plonk skips each part once, so you can still go back and watch it.
 
 ## Stopping by itself
 
@@ -52,6 +67,7 @@ For app developers: remember the TV's hardware (MAC) address while it's awake. W
 - **An app can't find the TV:** both must be on the same network. Some guest networks keep devices apart. You can also type in the address shown on Plonk's screen.
 - **"This TV can't play this kind of video":** the TV has no decoder for it. Many TVs can't play 10-bit H.264 or AV1.
 - **Subtitles come too early or too late:** open the subtitle list and choose **Timing**. It lasts for that file only.
+- **A video isn't smooth:** **More → Playback info** shows its format, how many frames the TV shows and drops, and how much is loaded ahead.
 - **No sound:** Plonk shows a line above the controls when the TV can't decode the sound. Try another audio track.
 - **An older app doesn't connect:** Plonk needs FCast version 4.
 - **An app can't show a file from the phone, or the phone's screen:** Plonk plays links. It doesn't support FCast's file transfer (FCompanion) or screen mirroring.

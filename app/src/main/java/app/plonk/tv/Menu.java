@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.function.Consumer;
 
 /** The card with a list to choose from. A choice closes it, unless it leads to another list. */
 final class Menu {
@@ -50,6 +51,23 @@ final class Menu {
     v.setOnClickListener(x -> {
       choose.run();
       close();
+    });
+  }
+
+  /** Something to turn on or off. The list stays open. Null means it can't be. */
+  void addSwitch(String title, String detail, boolean on, Consumer<Boolean> change) {
+    View v = row(title, detail), check = v.findViewById(R.id.option_check);
+    if (change == null) {
+      v.setFocusable(false);
+      v.setAlpha(0.45f);
+      return;
+    }
+    if (first == null) first = v;
+    check.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+    v.setOnClickListener(x -> {
+      boolean now = check.getVisibility() != View.VISIBLE;
+      check.setVisibility(now ? View.VISIBLE : View.INVISIBLE);
+      change.accept(now);
     });
   }
 

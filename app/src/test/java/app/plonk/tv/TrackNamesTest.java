@@ -53,4 +53,21 @@ public class TrackNamesTest {
     assertEquals(5000, Playback.rewind(60_000));
     assertEquals(10_000, Playback.rewind(3_600_000));
   }
+
+  @Test public void findsTheUsualSubtitles() {
+    TrackNames.Text signs = new TrackNames.Text("en", true), english = new TrackNames.Text("en", false), american = new TrackNames.Text("en-US", false), french = new TrackNames.Text("fr", false), unknown = new TrackNames.Text(null, false);
+    assertEquals(2, TrackNames.like(List.of(french, signs, english), english));
+    assertEquals(1, TrackNames.like(List.of(french, signs, english), signs));
+    assertEquals(1, TrackNames.like(List.of(english, american), american));
+    assertEquals(0, TrackNames.like(List.of(english, english), american));
+    // A part is better than nothing, but someone who only wants the signs doesn't want it all.
+    assertEquals(1, TrackNames.like(List.of(french, signs), english));
+    assertEquals(-1, TrackNames.like(List.of(french, english), signs));
+    assertEquals(-1, TrackNames.like(List.of(french, unknown), english));
+  }
+
+  @Test public void knowsWhatAFileStartsWith() {
+    assertEquals(0, TrackNames.own(List.of(false, false)));
+    assertEquals(1, TrackNames.own(List.of(false, true, true)));
+  }
 }

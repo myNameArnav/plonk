@@ -51,7 +51,11 @@ record Chapter(long start, long end, String title, Kind kind, String label) {
       long next = i + 1 < sorted.size() ? sorted.get(i + 1).start : duration;
       if (next <= c.start) continue;
       long end = c.end > c.start ? Math.min(c.end, next) : next;
-      Kind kind = c.kind == Kind.PLAIN && c.label != null ? Kind.OTHER : c.kind;
+      Kind kind = c.kind;
+      if (kind == Kind.PLAIN && c.label != null) {
+        kind = kind(c.label.trim().replaceFirst("(?i)^skip (the )?", ""));
+        if (kind == Kind.PLAIN) kind = Kind.OTHER;
+      }
       // A long "Opening" is more likely the first scene.
       if (c.label == null && (kind == Kind.INTRO || kind == Kind.RECAP) && end - c.start > MAX_INTRO_MS) kind = Kind.PLAIN;
       all.add(new Chapter(c.start, end, c.title, kind, c.label));
@@ -91,6 +95,9 @@ record Chapter(long start, long end, String title, Kind kind, String label) {
     long closing = closing(all);
     return closing < 0 || start < closing;
   }
+
+  /** Whether this is something nobody has to be asked about, once they want such parts skipped. */
+  boolean routine() { return kind == Kind.INTRO || kind == Kind.RECAP || kind == Kind.CREDITS; }
 
   /** Where to go for the next chapter (1) or the one before (-1), or -1 if there is none. Going back first returns to the start of this one. */
   static long beside(List<Chapter> all, long position, int by) {

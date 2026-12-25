@@ -6,6 +6,7 @@ import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.util.UnstableApi;
+import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -43,19 +44,23 @@ final class TrackNames {
 
   private static String known(Context c, Format f, boolean codec) {
     List<String> parts = new ArrayList<>();
-    switch (f.channelCount) {
-      case 1 -> parts.add(c.getString(R.string.mono));
-      case 2 -> parts.add(c.getString(R.string.stereo));
-      case 6 -> parts.add("5.1");
-      case 7 -> parts.add("6.1");
-      case 8 -> parts.add("7.1");
-      default -> { }
-    }
+    parts.add(channels(c, f));
     if (codec && MimeTypes.isAudio(f.sampleMimeType)) parts.add(codec(f));
     if ((f.selectionFlags & C.SELECTION_FLAG_FORCED) != 0) parts.add(c.getString(R.string.forced));
     if ((f.roleFlags & C.ROLE_FLAG_COMMENTARY) != 0) parts.add(c.getString(R.string.commentary));
     if ((f.roleFlags & C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) != 0) parts.add(c.getString(R.string.sdh));
     return join(parts.toArray(new String[0]));
+  }
+
+  private static String channels(Context c, Format f) {
+    return switch (f.channelCount) {
+      case 1 -> c.getString(R.string.mono);
+      case 2 -> c.getString(R.string.stereo);
+      case 6 -> "5.1";
+      case 7 -> "6.1";
+      case 8 -> "7.1";
+      default -> "";
+    };
   }
 
   /** The part of a label worth showing next to the title. */
@@ -96,6 +101,25 @@ final class TrackNames {
     return best;
   }
 
+  /** The track most like the one someone chose before: in its language, and as complete. -1 if none is. */
+  static int like(List<Text> all, Text usual) {
+    int best = -1, most = 0;
+    for (int i = 0; i < all.size(); i++) {
+      Text t = all.get(i);
+      // Whoever wants everything is better off with a part than with nothing, but not the other way round.
+      if (!same(t.language, usual.language) || usual.partial && !t.partial) continue;
+      int fits = 1 + (t.partial == usual.partial ? 2 : 0) + (t.language.equals(usual.language) ? 1 : 0);
+      if (fits > most) {
+        most = fits;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  /** The track a file starts with: the first that is marked so, or else the first there is. */
+  static int own(List<Boolean> marked) { return Math.max(0, marked.indexOf(true)); }
+
   /** The places of these languages, with the TV's own first. A film can have dozens. */
   static List<Integer> order(List<String> languages, String tv) {
     List<Integer> own = new ArrayList<>(), others = new ArrayList<>();
@@ -104,7 +128,7 @@ final class TrackNames {
     return own;
   }
 
-  private static boolean unknown(String tag) { return tag == null || tag.equals("und"); }
+  static boolean unknown(String tag) { return tag == null || tag.equals("und"); }
 
   private static boolean same(String a, String b) { return !unknown(a) && !unknown(b) && a.split("-")[0].equals(b.split("-")[0]); }
 
@@ -125,8 +149,25 @@ final class TrackNames {
   static String picture(Context c, Format f) {
     int width = Math.max(f.width, f.height * 16 / 9);
     String size = width >= 3800 ? "4K" : width >= 2500 ? "1440p" : width >= 1900 ? "1080p" : width >= 1260 ? "720p" : null;
-    boolean hdr = f.colorInfo != null && (f.colorInfo.colorTransfer == C.COLOR_TRANSFER_ST2084 || f.colorInfo.colorTransfer == C.COLOR_TRANSFER_HLG);
-    return join(size, MimeTypes.VIDEO_DOLBY_VISION.equals(f.sampleMimeType) ? "Dolby Vision" : hdr ? c.getString(R.string.hdr) : null);
+    return join(size, MimeTypes.VIDEO_DOLBY_VISION.equals(f.sampleMimeType) ? "Dolby Vision" : hdr(c, f));
+  }
+
+  private static String hdr(Context c, Format f) {
+    return f.colorInfo != null && (f.colorInfo.colorTransfer == C.COLOR_TRANSFER_ST2084 || f.colorInfo.colorTransfer == C.COLOR_TRANSFER_HLG) ? c.getString(R.string.hdr) : null;
+  }
+
+  /** Everything the file says about its picture. */
+  static String pictureFacts(Context c, Format f) {
+    return join(codec(f), hdr(c, f), f.width > 0 && f.height > 0 ? f.width + " \u00d7 " + f.height : null,
+        f.frameRate > 0 ? c.getString(R.string.info_rate, new DecimalFormat("0.###").format(f.frameRate)) : null, bitrate(c, f));
+  }
+
+  static String soundFacts(Context c, Format f) {
+    return join(codec(f), channels(c, f), f.sampleRate > 0 ? new DecimalFormat("0.#").format(f.sampleRate / 1000f) + " kHz" : null, bitrate(c, f));
+  }
+
+  private static String bitrate(Context c, Format f) {
+    return f.bitrate <= 0 ? null : f.bitrate < 1_000_000 ? f.bitrate / 1000 + " kbit/s" : c.getString(R.string.info_speed, new DecimalFormat("0.#").format(f.bitrate / 1e6));
   }
 
   static String codec(Format f) {
