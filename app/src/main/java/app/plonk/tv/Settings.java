@@ -33,7 +33,11 @@ final class Settings {
 
   void skips(boolean on) { saved.edit().putBoolean(SKIP, on).apply(); }
 
-  void audio(String language) { if (!TrackNames.unknown(language)) saved.edit().putString(AUDIO, language).apply(); }
+  /** @param own whether this is what the file would have played anyway. Then other films may keep to their own language too. */
+  void audio(String language, boolean own) {
+    if (own) saved.edit().remove(AUDIO).apply();
+    else if (!TrackNames.unknown(language)) saved.edit().putString(AUDIO, language).apply();
+  }
 
   void subtitles(TrackNames.Text t) { if (!TrackNames.unknown(t.language())) saved.edit().putString(SUBTITLES, t.language()).putBoolean(PARTIAL, t.partial()).apply(); }
 

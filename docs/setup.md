@@ -29,7 +29,7 @@ With subtitles on, open the subtitle list and choose **Size and style**. Every c
 
 ## Languages
 
-Plonk starts each video with the audio and subtitle languages you last chose on the TV, or without subtitles if you turned them off. Subtitles that only translate parts in another language still show, until you turn those off too. What the sending app asks for goes first, and isn't remembered.
+Plonk starts each video with the audio and subtitle languages you last chose on the TV, or without subtitles if you turned them off. Subtitles that only translate parts in another language still show, until you turn those off too. To go back to each film's own language, choose the first or main audio track of any film. What the sending app asks for goes first, and isn't remembered.
 
 ## Sound
 

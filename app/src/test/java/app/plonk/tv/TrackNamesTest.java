@@ -65,4 +65,9 @@ public class TrackNamesTest {
     assertEquals(-1, TrackNames.like(List.of(french, english), signs));
     assertEquals(-1, TrackNames.like(List.of(french, unknown), english));
   }
+
+  @Test public void knowsWhatAFileStartsWith() {
+    assertEquals(0, TrackNames.own(List.of(false, false)));
+    assertEquals(1, TrackNames.own(List.of(false, true, true)));
+  }
 }

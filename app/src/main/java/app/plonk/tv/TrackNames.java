@@ -117,6 +117,9 @@ final class TrackNames {
     return best;
   }
 
+  /** The track a file starts with: the first that is marked so, or else the first there is. */
+  static int own(List<Boolean> marked) { return Math.max(0, marked.indexOf(true)); }
+
   /** The places of these languages, with the TV's own first. A film can have dozens. */
   static List<Integer> order(List<String> languages, String tv) {
     List<Integer> own = new ArrayList<>(), others = new ArrayList<>();

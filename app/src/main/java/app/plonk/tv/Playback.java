@@ -319,7 +319,9 @@ final class Playback implements app.plonk.tv.fcast.Player, Player.Listener {
   /** Someone at the TV chose this, so other videos start with the same language. */
   void pick(Choice c) {
     if (c.type == MediaTrackType.Audio) {
-      settings.audio(c.format.language);
+      List<Choice> all = choices(MediaTrackType.Audio);
+      int own = TrackNames.own(all.stream().map(a -> (a.format.selectionFlags & C.SELECTION_FLAG_DEFAULT) != 0).collect(Collectors.toList()));
+      settings.audio(c.format.language, all.get(own).id == c.id);
     } else {
       settings.subtitles(TrackNames.text(c.format));
       sendersSubtitles = false;
